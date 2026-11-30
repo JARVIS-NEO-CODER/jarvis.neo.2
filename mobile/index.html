@@ -315,6 +315,7 @@ main{flex:1;display:grid;grid-template-columns:270px 1fr 270px;gap:12px;padding:
 .hint{font-family:Consolas,monospace;font-size:10.5px;color:var(--muted);margin-top:5px;min-height:14px}
 </style>
 <script>
+const $=id=>document.getElementById(id);
 let ws=null,voiceOn=true,mode="--",mic=null,listening=false,lastConfirm=null,connected=false;
 const BOOT=["Initialisation du noyau J.A.R.V.I.S NEO 2...","Chargement des 36 modules d'action...","Connexion au serveur local...","Calibration des capteurs système...","Plan technique affiché. Interface prête."];
 let bi=0,prog=0;
