@@ -8,7 +8,22 @@ import uvicorn
 from agent import Agent, _config, actions
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-app = FastAPI()
+
+from contextlib import asynccontextmanager
+@asynccontextmanager
+async def lifespan(app):
+    if os.environ.get("JARVIS_NO_BROWSER") != "1":
+        threading.Timer(1.5, lambda: _open_ui()).start()
+    yield
+
+def _open_ui():
+    try:
+        import webbrowser
+        webbrowser.open("http://localhost:8000")
+    except Exception:
+        pass
+
+app = FastAPI(lifespan=lifespan)
 clients = set()          # websockets connectés
 lock = threading.Lock()  # un agent à la fois
 
@@ -61,10 +76,32 @@ def run_agent(text):
         if shot and os.path.exists(shot):
             payload["image"] = "/file/" + os.path.basename(shot)
         push(payload)
+        return out
+
+async def handle_chat(text):
+    await asyncio.get_event_loop().run_in_executor(None, run_agent, text)
+
+@app.post("/api/chat")
+async def api_chat(body: dict = None):
+    """Fallback sans WebSocket : le téléphone ou un navigateur sans ws peut parler a JARVIS."""
+    body = body or {}
+    text = (body.get("text") or "").strip()
+    if not text:
+        return JSONResponse({"text": "Message vide."}, status_code=400)
+    out = await asyncio.get_event_loop().run_in_executor(None, run_agent, text)
+    return {"text": out}
 
 @app.get("/")
 async def index():
     return FileResponse(os.path.join(BASE, "mobile", "index.html"))
+
+@app.get("/manifest.json")
+async def manifest():
+    return FileResponse(os.path.join(BASE, "mobile", "manifest.json"), media_type="application/json")
+
+@app.get("/favicon.ico")
+async def favicon():
+    return FileResponse(os.path.join(BASE, "mobile", "index.html"), media_type="image/svg+xml") if False else JSONResponse({}, status_code=204)
 
 @app.get("/file/{name}")
 async def get_file(name: str):
@@ -117,7 +154,6 @@ async def set_mode(mode: str):
         json.dump(cfg, f, ensure_ascii=False, indent=2)
     return {"mode": mode}
 
-@app.on_event("startup")
 async def startup():
     def loop():
         while True:
