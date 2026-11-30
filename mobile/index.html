@@ -108,6 +108,22 @@ main{flex:1;display:grid;grid-template-columns:270px 1fr 270px;gap:12px;padding:
 @keyframes flow{to{stroke-dashoffset:-28}}
 #mb{opacity:0;transition:opacity 1.2s ease}
 #mb.on{opacity:1}
+/* ===== ONGLETS ===== */
+nav span{cursor:pointer}
+body.tabopen main{visibility:hidden}
+#tabview{display:none;position:fixed;top:60px;bottom:72px;left:0;right:0;overflow:auto;padding:16px 18px}
+body.tabopen #tabview{display:block}
+#tabview h2{font-family:Consolas,monospace;font-size:12px;letter-spacing:.3em;color:var(--cyan);
+  border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:12px}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.trow{display:flex;gap:8px;margin-top:14px}
+.trow input,.trow select{flex:1;min-width:0;background:rgba(8,26,44,.9);border:1px solid var(--line);color:var(--text);
+  padding:9px 11px;font-size:12.5px;outline:none;font-family:inherit}
+.trow input:focus{border-color:var(--cyan);box-shadow:0 0 8px var(--glow)}
+.trow .go{border:1px solid var(--cyan);background:rgba(79,216,255,.14);color:var(--cyan);
+  font-family:Consolas,monospace;letter-spacing:.15em;font-size:11px;padding:0 16px;cursor:pointer}
+.trow .go:hover{background:rgba(79,216,255,.3);color:#fff}
+.trow .go.warn{border-color:var(--amber);color:var(--amber);background:rgba(255,176,64,.08)}
 /* ===== CHAT ===== */
 #chatbox{flex:1;display:flex;flex-direction:column;min-height:0}
 #thread{flex:1;overflow-y:auto;padding:4px 2px;scrollbar-width:thin}
@@ -162,8 +178,8 @@ main{flex:1;display:grid;grid-template-columns:270px 1fr 270px;gap:12px;padding:
     <div class="t2">NEO 2 · NOYAU ACTIF</div>
     <div class="t3">Utilisateur : Carl — accès total</div>
   </div>
-  <nav>
-    <span class="on">SYSTÈME</span><span>APPS</span><span>ÉCRAN</span><span>FICHIERS</span><span>WEB</span><span>MÉMO</span><span>RAPPELS</span>
+  <nav id="tabbar">
+    <span class="on" data-v="systeme" onclick="showTab('systeme')">SYSTÈME</span><span data-v="apps" onclick="showTab('apps')">APPS</span><span data-v="ecran" onclick="showTab('ecran')">ÉCRAN</span><span data-v="fichiers" onclick="showTab('fichiers')">FICHIERS</span><span data-v="web" onclick="showTab('web')">WEB</span><span data-v="memo" onclick="showTab('memo')">MÉMO</span><span data-v="rappels" onclick="showTab('rappels')">RAPPELS</span>
   </nav>
   <div class="grow"></div>
   <div class="hstat"><span><span class="dot on" id="conn"></span><span id="connlbl">CONNEXION</span></span><span id="clock">--:--</span></div>
@@ -269,6 +285,7 @@ main{flex:1;display:grid;grid-template-columns:270px 1fr 270px;gap:12px;padding:
     <div class="box"><h4><span>Raccourcis appris</span></h4><div id="shortcuts" class="empty">Aucun pour l'instant</div></div>
   </div>
 </main>
+<div id="tabview"></div>
 <div id="inputbar">
   <button id="mic" title="Maintiens pour parler (ou F9)" oncontextmenu="return false">🎙</button>
   <input id="input" placeholder="Maintiens 🎙 (ou F9) pour parler, ou tape ton ordre... (Entrée pour envoyer)" autocomplete="off">
@@ -364,6 +381,41 @@ function addMsg(who,text,image){
     if(image){const i=document.createElement("img");i.src=image;d.appendChild(i)}}
   $("thread").appendChild(d);scroll();return d}
 function scroll(){const t=$("thread");t.scrollTop=t.scrollHeight}
+const TABS={
+ apps:{t:"APPS · LANCEMENTS RAPIDES", items:[["OUVRIR CHROME","Ouvre Chrome"],["OUVRIR YOUTUBE","Ouvre YouTube"],
+   ["OUVRIR SPOTIFY","Ouvre Spotify"],["BLOC-NOTES","Ouvre le Bloc-notes"],["EXPLORATEUR","Ouvre l'explorateur de fichiers"],
+   ["CALCULATRICE","Ouvre la Calculatrice"],["VS CODE","Ouvre Visual Studio Code"],["SON 50 %","Mets le son à 50 %"],
+   ["FERME CHROME","Ferme Chrome"],["FERME TOUT","Ferme toutes les fenêtres"],["PROCESSUS","Montre les processus en cours"]]},
+ ecran:{t:"ÉCRAN · CAPTURES ET VISION", items:[["CAPTURE D'ÉCRAN","Capture d'écran"],["VOIR L'ÉCRAN","Montre-moi l'écran"],
+   ["DÉCRIS L'ÉCRAN","Décris ce que tu vois à l'écran"],["LIS L'ÉCRAN","Lis le texte affiché à l'écran"]]},
+ fichiers:{t:"FICHIERS", items:[["EXPLORATEUR","Ouvre l'explorateur de fichiers"],["TÉLÉCHARGEMENTS","Liste le dossier Téléchargements"],
+   ["DOCUMENTS","Liste le dossier Documents"],["PRESSE-PAPIERS","Affiche le presse-papiers"]],
+   inp:{ph:"Chercher un fichier...", pre:"Cherche le fichier ", go:"CHERCHER"}},
+ web:{t:"WEB · RECHERCHE ET SITES", items:[["GMAIL","Ouvre gmail.com"],["GITHUB","Ouvre github.com"],["WIKIPÉDIA","Ouvre wikipedia.org"]],
+   inp:{ph:"Que dois-je chercher ?", pre:"Cherche sur le web ", go:"RECHERCHER"}},
+ memo:{t:"MÉMOIRE · CE QU'IL RETIENT", items:[["TA MÉMOIRE","Montre ta mémoire"],["RACCOURCIS APPRIS","Montre tes raccourcis appris"]],
+   inp:{ph:"Chose à retenir...", pre:"Retiens que ", go:"RETENIR"}},
+ rappels:{t:"RAPPELS", inp:{ph:"Quoi te rappeler ?", pre:"", go:"PROGRAMMER", minutes:true}}
+};
+let curTab="systeme";const tabDone={};
+function showTab(v){curTab=v;
+  document.querySelectorAll("#tabbar span").forEach(x=>x.classList.toggle("on",x.dataset.v===v));
+  document.body.classList.toggle("tabopen",v!=="systeme");
+  if(v!=="systeme")renderTab(v)}
+function renderTab(v){if(tabDone[v])return;tabDone[v]=true;
+  const c=TABS[v];let h=`<h2>${c.t}</h2>`;
+  if(c.items)h+=`<div class="tgrid">`+c.items.map(i=>`<button class="vbtn" data-q="${i[1].replace(/"/g,"&quot;")}">${i[0]}</button>`).join("")+`</div>`;
+  if(c.inp){h+=`<div class="trow">`;
+    h+=`<input id="tvin" placeholder="${c.inp.ph}" autocomplete="off">`;
+    if(c.inp.minutes)h+=`<input id="tvmin" type="number" min="1" max="720" value="10" style="max-width:90px" title="minutes">`;
+    h+=`<button class="go" id="tvgo">${c.inp.go}</button></div>`}
+  $("tabview").innerHTML=h;
+  const go=$("tvgo");
+  if(go)go.onclick=()=>{const t=$("tvin").value.trim();if(!t)return;
+    if(c.inp.minutes){const m=Math.max(1,Math.min(720,parseInt($("tvmin").value)||10));quick(`Rappelle-moi de ${t} dans ${m} minutes`)}
+    else quick(c.inp.pre+t);
+    $("tvin").value=""}}
+$("tabview").addEventListener("click",e=>{const b=e.target.closest("[data-q]");if(b)quick(b.dataset.q)});
 function quick(t){$("input").value=t;send()}
 const CHIPS=["Ouvre Chrome","Capture d'écran","État du PC","Mes tâches","Rappel 10 min","Ouvre YouTube"];
 CHIPS.forEach(c=>{const b=document.createElement("button");b.className="chip";b.textContent=c;b.onclick=()=>quick(c);$("chips").appendChild(b)});
