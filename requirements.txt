@@ -6,3 +6,4 @@ pyautogui
 mss
 pyperclip
 websockets
+pywebview

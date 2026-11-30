@@ -57,3 +57,8 @@ derrière le bouton ☰. "Ajouter à l'écran d'accueil" sur le téléphone en f
 - Le téléphone ne se connecte pas : même Wi-Fi, et autorise Python dans le pare-feu Windows
   (réseau privé) au premier démarrage.
 - Souris/clavier indisponibles : `pip install pyautogui` sur une session avec bureau.
+
+
+## Fenêtre d'application (sans navigateur)
+
+`start_desktop.bat` ouvre JARVIS dans une vraie fenêtre d'application (pywebview). Si elle n'est pas disponible, il ouvre une fenêtre Edge plein écran sans barre d'adresse. La voix (micro + réponse parlée) marche dans Edge : si le micro est bloqué dans la fenêtre, utilise `start.bat`.
