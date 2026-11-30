@@ -122,7 +122,7 @@ main{flex:1;display:grid;grid-template-columns:270px 1fr 270px;gap:12px;padding:
 #inputbar{display:flex;gap:10px;padding:9px 16px 12px;border-top:1px solid var(--line);align-items:center;
   background:linear-gradient(0deg,rgba(79,216,255,.06),transparent)}
 #mic{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--cyan);
-  cursor:pointer;font-size:17px;flex:none}
+  cursor:pointer;font-size:17px;flex:none;user-select:none;touch-action:none}
 #mic.listening{background:rgba(255,90,90,.16);border-color:var(--red);color:var(--red);box-shadow:0 0 14px rgba(255,90,90,.4);animation:pulse 1.4s infinite}
 @keyframes pulse{50%{transform:scale(1.09)}}
 #input{flex:1;background:rgba(8,26,44,.8);border:1px solid var(--line);color:var(--text);padding:11px 13px;font-size:13.5px;
@@ -253,8 +253,8 @@ main{flex:1;display:grid;grid-template-columns:270px 1fr 270px;gap:12px;padding:
   </div>
 </main>
 <div id="inputbar">
-  <button id="mic" title="Parler à JARVIS" onclick="toggleMic()">🎙</button>
-  <input id="input" placeholder="Donne un ordre à JARVIS... (Entrée pour envoyer)" autocomplete="off">
+  <button id="mic" title="Maintiens pour parler (ou F9)" oncontextmenu="return false">🎙</button>
+  <input id="input" placeholder="Maintiens 🎙 (ou F9) pour parler, ou tape ton ordre... (Entrée pour envoyer)" autocomplete="off">
   <button id="send" onclick="send()">ENVOYER</button>
 </div>
 </div>
@@ -324,10 +324,14 @@ function speak(t){if(!voiceOn||!("speechSynthesis" in window)||!t)return;
   const u=new SpeechSynthesisUtterance(t.slice(0,400));u.lang="fr-FR";u.rate=1.05;
   const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith("fr"));if(v)u.voice=v;speechSynthesis.speak(u)}
 function stopSpeak(){try{speechSynthesis.cancel()}catch(e){}}
-function toggleMic(){
+/* push-to-talk : tu parles tant que le bouton est enfonce (ou F9). Clic rapide = une phrase, arret auto. */
+let micDownAt=0;
+$("mic").addEventListener("pointerdown",e=>{e.preventDefault();micDownAt=Date.now();if(!listening)startMic()});
+$("mic").addEventListener("pointerup",()=>{if(listening&&Date.now()-micDownAt>450)mic.stop()});
+document.addEventListener("keydown",e=>{if(e.key==="F9"){e.preventDefault();listening?mic.stop():startMic()}});
+function startMic(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){addMsg("sys","La voix marche dans Edge ou Chrome. En attendant : tape ta demande.");return}
-  if(listening){mic.stop();return}
   mic=new SR();mic.lang="fr-FR";mic.interimResults=true;mic.continuous=false;
   mic.onstart=()=>{listening=true;$("mic").classList.add("listening");$("coreS").textContent="J'ÉCOUTE";stopSpeak()};
   mic.onresult=e=>{let s="";for(const r of e.results)s+=r[0].transcript;$("input").value=s;
