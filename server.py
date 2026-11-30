@@ -35,6 +35,9 @@ def push(event):
 
 def ask_user(question):
     """Confirmation d'action sensible : attend la réponse du téléphone/PC (max 120 s)."""
+    if not clients:
+        push({"type": "answer", "text": "Action sensible bloquée : je ne peux pas te demander la confirmation (interface non connectée). Relance-moi quand l'interface est ouverte."})
+        return False
     push({"type": "confirm", "question": question})
     box = {"answer": None}
     app.state.pending_confirm = box
@@ -66,17 +69,33 @@ async def ws_endpoint(ws: WebSocket):
 async def handle_chat(text):
     await asyncio.get_event_loop().run_in_executor(None, run_agent, text)
 
+last_chat = 0.0            # dernier moment où Carl a parlé
+chat_pending = threading.Event()
+
 def run_agent(text):
-    with lock:
-        a = Agent(on_status=lambda s: push({"type": "status", "text": s}),
-                  on_confirm=lambda q: ask_user(q))
-        out = a.run(text)
-        shot = getattr(a, "last_screenshot", None)
-        payload = {"type": "answer", "text": out}
-        if shot and os.path.exists(shot):
-            payload["image"] = "/file/" + os.path.basename(shot)
-        push(payload)
-        return out
+    global last_chat
+    last_chat = time.time()
+    chat_pending.set()
+    try:
+        if not lock.acquire(timeout=3):
+            msg = "Je termine une action en cours. Redemande-moi dans un instant."
+            push({"type": "answer", "text": msg})
+            return msg
+        try:
+            a = Agent(on_status=lambda s: push({"type": "status", "text": s}),
+                      on_confirm=lambda q: ask_user(q))
+            out = a.run(text)
+            shot = getattr(a, "last_screenshot", None)
+            payload = {"type": "answer", "text": out}
+            if shot and os.path.exists(shot):
+                payload["image"] = "/file/" + os.path.basename(shot)
+            push(payload)
+            return out
+        finally:
+            lock.release()
+    finally:
+        chat_pending.clear()
+        last_chat = time.time()
 
 async def handle_chat(text):
     await asyncio.get_event_loop().run_in_executor(None, run_agent, text)
@@ -156,11 +175,14 @@ async def set_mode(mode: str):
 
 async def startup():
     def loop():
+        last_init = 0.0
         while True:
             try:
                 mode = _config().get("initiative_mode", "suggest")
-                if mode != "off":
-                    with lock:
+                quiet = not chat_pending.is_set() and time.time() - last_chat > 180
+                if mode != "off" and quiet and time.time() - last_init >= 900 and lock.acquire(blocking=False):
+                    last_init = time.time()
+                    try:
                         a = Agent(on_status=lambda s: push({"type": "status", "text": s}),
                                   on_confirm=lambda q: (push({"type": "confirm", "question": q}),
                                                         False)[1] if mode == "suggest" else ask_user(q))
@@ -169,9 +191,11 @@ async def startup():
                             push({"type": "idea", "text": out})
                         elif out:
                             push({"type": "answer", "text": "(initiative) " + out})
+                    finally:
+                        lock.release()
             except Exception:
                 pass
-            time.sleep(900)  # toutes les 15 min
+            time.sleep(30)  # vérification légère toutes les 30 s, initiative max toutes les 15 min
     threading.Thread(target=loop, daemon=True).start()
 
 if __name__ == "__main__":
