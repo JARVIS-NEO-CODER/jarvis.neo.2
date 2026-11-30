@@ -62,3 +62,12 @@ derrière le bouton ☰. "Ajouter à l'écran d'accueil" sur le téléphone en f
 ## Fenêtre d'application (sans navigateur)
 
 `start_desktop.bat` ouvre JARVIS dans une vraie fenêtre d'application (pywebview). Si elle n'est pas disponible, il ouvre une fenêtre Edge plein écran sans barre d'adresse. La voix (micro + réponse parlée) marche dans Edge : si le micro est bloqué dans la fenêtre, utilise `start.bat`.
+
+## Parametres (dans l'interface)
+
+Bouton PARAMETRES dans la barre du haut :
+- Cle API Groq : colle-la, elle s'enregistre directement dans config.json (affichee masquee ensuite).
+- Mode initiatives : OFF / SUGGEST / AUTO.
+- Modele : llama-3.3-70b (malin) ou llama-3.1-8b (rapide).
+
+Plus besoin d'editer config.json a la main.
