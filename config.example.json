@@ -1,0 +1,6 @@
+{
+  "groq_api_key": "COLLE_TA_CLE_ICI",
+  "model": "llama-3.3-70b-versatile",
+  "port": 8000,
+  "initiative_mode": "suggest"
+}

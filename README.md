@@ -1,0 +1,59 @@
+# JARVIS NEO 2
+
+Assistant IA qui contrôle ton PC, branché sur Groq (gratuit). Chaque demande passe par l'IA,
+qui planifie les tâches complexes en étapes et enchaîne les actions jusqu'à la fin.
+App mobile installable sur ton téléphone (même Wi-Fi) qui pilote le PC à distance.
+
+## Installation (Windows, 5 minutes)
+
+1. Installe Python 3.11+ (coche "Add to PATH").
+2. Double-clique `install.bat` (installe les dépendances et crée config.json).
+3. Ouvre `config.json`, colle ta clé Groq dans `groq_api_key`.
+   Clé gratuite en 2 minutes : https://console.groq.com/keys
+4. Double-clique `start.bat`.
+5. Sur ton PC : http://localhost:8000  (ou double-clique `start_desktop.bat` : tout se lance et l'interface HUD s'ouvre dans sa propre fenêtre, style Iron Man)
+   Sur ton téléphone (même Wi-Fi) : http://IP-DE-TON-PC:8000
+   (l'IP s'affiche au démarrage du serveur ; "Ajouter à l'écran d'accueil" sur le téléphone = vraie app)
+
+## Ce qu'il sait faire (30+ actions)
+
+- **Apps** : ouvrir/fermer n'importe quelle application, gestionnaire des tâches, tuer un processus
+- **Système** : CPU/RAM/disque/batterie, commandes PowerShell, verrouiller/éteindre/redémarrer
+- **Écran** : capture d'écran envoyée sur ton téléphone, contrôle souris et clavier
+- **Fichiers** : lister, lire, écrire, chercher, créer, supprimer des fichiers et dossiers
+- **Web** : recherches, ouvrir des pages, télécharger des fichiers
+- **Vision écran** : il REGARDE l'écran (capture envoyée à un modèle de vision), décrit ce qui s'affiche,
+  clique sur un élément par son texte (`click_text("bouton Se connecter")`), tape dans un champ,
+  envoie des raccourcis clavier (`ctrl+s`, `win+d`...)
+- **Auto-apprentissage** : quand un enchaînement marche (raccourci Windows, étapes dans une app),
+  il le mémorise avec learn_shortcut et le réutilise pour aller plus vite (recall_shortcuts)
+- **Média** : volume, play/pause, piste suivante, notifications Windows
+- **Mémoire** : se souvient de ce que tu lui apprends, notes, tâches, rappels avec notification
+- **Initiatives** : toutes les 15 min il observe le PC (rappels arrivés, tâches en retard, RAM pleine)
+  et agit ou te propose quelque chose. Mode réglable dans l'app : suggest / auto / off
+
+## Sécurité
+
+- Les actions sensibles (suppression, extinction, processus, commandes) demandent une confirmation
+  Oui/Non, sur le PC ou sur ton téléphone. Réponds Non et il s'arrête.
+- Tâche complexe : il décompose en étapes et tu vois chaque étape en direct dans l'app.
+
+## Mode "auto" (initiatives)
+
+Dans l'app, le mode par défaut est "suggest" (il propose). Tu peux passer en "auto" via
+POST /api/mode/auto : là il agit seul, la confirmation reste active pour le sensible.
+
+## L'interface HUD
+
+L'interface reprend le style J.A.R.V.I.S d'Iron Man : fond sombre holographique, panneaux
+lumineux, réacteur ARC qui tourne quand l'agent travaille. Sur le PC comme sur le téléphone,
+c'est la même page, avec des panneaux latéraux en plus : état du PC en direct, tâches en cours,
+raccourcis appris (ce qu'il a appris de lui-même), mémoire. Sur mobile, les panneaux se replient
+derrière le bouton ☰. "Ajouter à l'écran d'accueil" sur le téléphone en fait une vraie app.
+
+## Dépannage
+
+- "Pas de clé Groq" : config.json mal rempli.
+- Le téléphone ne se connecte pas : même Wi-Fi, et autorise Python dans le pare-feu Windows
+  (réseau privé) au premier démarrage.
+- Souris/clavier indisponibles : `pip install pyautogui` sur une session avec bureau.

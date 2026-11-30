@@ -1,0 +1,146 @@
+# -*- coding: utf-8 -*-
+"""JARVIS NEO 2 - Serveur : API + app mobile (PWA) + WebSocket temps réel."""
+import asyncio, json, os, shutil, subprocess, threading, time
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+import uvicorn
+from agent import Agent, _config, actions
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+app = FastAPI()
+clients = set()          # websockets connectés
+lock = threading.Lock()  # un agent à la fois
+
+def push(event):
+    data = json.dumps(event, ensure_ascii=False)
+    for ws in list(clients):
+        try: asyncio.get_event_loop().create_task(ws.send_text(data))
+        except Exception: pass
+
+def ask_user(question):
+    """Confirmation d'action sensible : attend la réponse du téléphone/PC (max 120 s)."""
+    push({"type": "confirm", "question": question})
+    box = {"answer": None}
+    app.state.pending_confirm = box
+    for _ in range(240):
+        if box["answer"] is not None: return box["answer"]
+        time.sleep(0.5)
+    return False
+
+@app.websocket("/ws")
+async def ws_endpoint(ws: WebSocket):
+    await ws.accept(); clients.add(ws)
+    try:
+        while True:
+            raw = await ws.receive_text()
+            msg = json.loads(raw)
+            t = msg.get("type")
+            if t == "confirm_answer":
+                if getattr(app.state, "pending_confirm", None):
+                    app.state.pending_confirm["answer"] = bool(msg.get("answer"))
+            elif t == "chat":
+                text = msg.get("text", "").strip()
+                if not text: continue
+                asyncio.get_event_loop().create_task(handle_chat(text))
+    except WebSocketDisconnect:
+        pass
+    finally:
+        clients.discard(ws)
+
+async def handle_chat(text):
+    await asyncio.get_event_loop().run_in_executor(None, run_agent, text)
+
+def run_agent(text):
+    with lock:
+        a = Agent(on_status=lambda s: push({"type": "status", "text": s}),
+                  on_confirm=lambda q: ask_user(q))
+        out = a.run(text)
+        shot = getattr(a, "last_screenshot", None)
+        payload = {"type": "answer", "text": out}
+        if shot and os.path.exists(shot):
+            payload["image"] = "/file/" + os.path.basename(shot)
+        push(payload)
+
+@app.get("/")
+async def index():
+    return FileResponse(os.path.join(BASE, "mobile", "index.html"))
+
+@app.get("/file/{name}")
+async def get_file(name: str):
+    p = os.path.join(actions.DATA_DIR, os.path.basename(name))
+    if os.path.exists(p): return FileResponse(p)
+    return JSONResponse({"error": "introuvable"}, status_code=404)
+
+@app.get("/api/stats")
+async def stats():
+    import psutil
+    cpu = psutil.cpu_percent(interval=None)
+    ram = psutil.virtual_memory().percent
+    d = shutil.disk_usage(os.path.expanduser("~"))
+    bat = None
+    try:
+        s = psutil.sensors_battery()
+        if s: bat = {"percent": round(s.percent), "plugged": bool(s.power_plugged)}
+    except Exception: pass
+    gpu = None
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu,name", "--format=csv,noheader"],
+                           capture_output=True, text=True, timeout=5)
+        if r.returncode == 0 and r.stdout.strip():
+            u, name = [x.strip() for x in r.stdout.strip().split(",")]
+            gpu = {"util": int(u.replace("%", "")), "name": name[:28]}
+    except Exception: pass
+    procs = []
+    for p in psutil.process_iter(["name", "memory_info"]):
+        try:
+            procs.append((p.info["name"] or "?", round((p.info["memory_info"].rss or 0) / 1e6)))
+        except Exception: pass
+    procs.sort(key=lambda x: -x[1])
+    return {"cpu": round(cpu), "ram": round(ram),
+            "disk_free": round(d.free / 1e9), "disk_total": round(d.total / 1e9),
+            "bat": bat, "gpu": gpu, "procs": procs[:6]}
+
+@app.get("/api/shortcuts")
+async def shortcuts():
+    return {"text": actions.recall_shortcuts()}
+
+@app.get("/api/state")
+async def state():
+    return {"pc": actions.system_info(), "tasks": actions.list_tasks(),
+            "memory": actions.recall(), "mode": _config().get("initiative_mode", "suggest")}
+
+@app.post("/api/mode/{mode}")
+async def set_mode(mode: str):
+    cfg = _config(); cfg["initiative_mode"] = mode
+    with open(os.path.join(BASE, "config.json"), "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=2)
+    return {"mode": mode}
+
+@app.on_event("startup")
+async def startup():
+    def loop():
+        while True:
+            try:
+                mode = _config().get("initiative_mode", "suggest")
+                if mode != "off":
+                    with lock:
+                        a = Agent(on_status=lambda s: push({"type": "status", "text": s}),
+                                  on_confirm=lambda q: (push({"type": "confirm", "question": q}),
+                                                        False)[1] if mode == "suggest" else ask_user(q))
+                        out = a.initiative()
+                        if out and mode == "suggest":
+                            push({"type": "idea", "text": out})
+                        elif out:
+                            push({"type": "answer", "text": "(initiative) " + out})
+            except Exception:
+                pass
+            time.sleep(900)  # toutes les 15 min
+    threading.Thread(target=loop, daemon=True).start()
+
+if __name__ == "__main__":
+    cfg = _config()
+    port = cfg.get("port", 8000)
+    print(f"\n  JARVIS NEO 2 en ligne : http://localhost:{port}")
+    print(f"  Depuis ton téléphone (même Wi-Fi) : http://<IP-du-PC>:{port}\n")
+    uvicorn.run(app, host="0.0.0.0", port=port)

@@ -1,0 +1,390 @@
+# -*- coding: utf-8 -*-
+"""JARVIS NEO 2 - Registre d'actions : tout ce que l'agent peut faire sur le PC."""
+import os, sys, glob, shutil, subprocess, json, time, platform, threading, datetime, re, urllib.parse, urllib.request
+import psutil
+
+IS_WIN = platform.system() == "Windows"
+IS_MAC = platform.system() == "Darwin"
+
+# imports optionnels (bloquent jamais le serveur)
+try:
+    import pyautogui
+    pyautogui.FAILSAFE = False
+except Exception:
+    pyautogui = None
+try:
+    import mss
+except Exception:
+    mss = None
+
+APPS = {
+    # nom : (windows, mac, linux)
+    "notepad": ("notepad", "textedit", "gedit"),
+    "calculator": ("calc", "calculator", "gnome-calculator"),
+    "chrome": ("chrome", "google chrome", "google-chrome"),
+    "edge": ("msedge", "safari", "firefox"),
+    "explorer": ("explorer", "finder", "nautilus"),
+    "cmd": ("cmd", "terminal", "xterm"),
+    "powershell": ("powershell", "terminal", "xterm"),
+    "spotify": ("spotify", "spotify", "spotify"),
+    "discord": ("discord", "discord", "discord"),
+    "steam": ("steam", "steam", "steam"),
+    "word": ("winword", "microsoft word", "libreoffice --writer"),
+    "excel": ("excel", "microsoft excel", "libreoffice --calc"),
+    "vscode": ("code", "visual studio code", "code"),
+    "taskmanager": ("taskmgr", "activity monitor", "gnome-system-monitor"),
+    "settings": ("ms-settings:", "open -b com.apple.systempreferences", "gnome-control-center"),
+}
+
+# ---------- mémo / notes / tâches ----------
+DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+os.makedirs(DATA_DIR, exist_ok=True)
+
+def _load(name, default):
+    p = os.path.join(DATA_DIR, name)
+    if os.path.exists(p):
+        try:
+            with open(p, "r", encoding="utf-8") as f: return json.load(f)
+        except Exception: pass
+    return default
+
+def _save(name, data):
+    with open(os.path.join(DATA_DIR, name), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+# ---------- outils ----------
+
+def sh(cmd, timeout=60):
+    """Commande shell (PowerShell sous Windows)."""
+    if IS_WIN:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", cmd],
+                           capture_output=True, text=True, timeout=timeout)
+    else:
+        r = subprocess.run(["bash", "-lc", cmd], capture_output=True, text=True, timeout=timeout)
+    out = (r.stdout or "").strip()
+    err = (r.stderr or "").strip()
+    return (out + ("\n[erreur] " + err if err else ""))[:4000] or "OK (aucune sortie)"
+
+def open_app(name):
+    key = name.lower().strip()
+    entry = APPS.get(key)
+    if entry:
+        cmd = entry[0 if IS_WIN else 1 if IS_MAC else 2]
+        if IS_MAC: subprocess.Popen(["open", "-a", cmd])
+        elif IS_WIN:
+            if cmd.startswith("ms-settings"): os.startfile(cmd)
+            else: subprocess.Popen([cmd], shell=True)
+        else: subprocess.Popen(cmd.split(), shell=False)
+        return f"{name} lancé."
+    # essai générique : Windows -> start, mac -> open -a, linux -> si le binaire existe
+    try:
+        if IS_WIN: subprocess.Popen(f"start \"\" {name}", shell=True)
+        elif IS_MAC: subprocess.Popen(["open", "-a", name])
+        else: subprocess.Popen([name])
+        return f"{name} lancé."
+    except Exception as e:
+        return f"Impossible de lancer {name} : {e}"
+
+def close_app(name):
+    killed = []
+    for p in psutil.process_iter(["name"]):
+        try:
+            if name.lower() in (p.info["name"] or "").lower():
+                p.terminate(); killed.append(p.info["name"])
+        except Exception: pass
+    return f"Fermeture demandée : {', '.join(killed) if killed else 'aucun processus trouvé'}"
+
+def list_processes(limit=25):
+    procs = []
+    for p in psutil.process_iter(["pid", "name", "cpu_percent", "memory_info"]):
+        try:
+            mem = round((p.info["memory_info"].rss or 0) / 1e6, 1)
+            procs.append((p.info["cpu_percent"] or 0, p.info["pid"], p.info["name"], mem))
+        except Exception: pass
+    procs.sort(reverse=True)
+    return "\n".join(f"pid {pid} - {name} ({mem} Mo)" for _, pid, name, mem in procs[:int(limit)])
+
+def kill_process(pid):
+    try:
+        psutil.Process(int(pid)).terminate()
+        return f"Processus {pid} arrêté."
+    except Exception as e:
+        return f"Échec : {e}"
+
+def system_info():
+    b = psutil.virtual_memory(); d = shutil.disk_usage(os.path.expanduser("~"))
+    cpu = psutil.cpu_percent(interval=0.5)
+    bat = ""
+    try:
+        s = psutil.sensors_battery()
+        if s: bat = f"\nBatterie : {round(s.percent)}% ({'en charge' if s.power_plugged else 'sur batterie'})"
+    except Exception: pass
+    return (f"CPU {cpu}% | RAM {round(b.percent)}% utilisé\n"
+            f"Disque : {round(d.free/1e9)} Go libres sur {round(d.total/1e9)} Go{bat}\n"
+            f"Machine : {platform.node()} ({platform.system()})")
+
+def screenshot():
+    if not (pyautogui or mss): return "Capture impossible (module absent)."
+    path = os.path.join(DATA_DIR, f"capture_{int(time.time())}.png")
+    try:
+        if mss:
+            with mss.mss() as s:
+                img = s.grab(s.monitors[1])
+                mss.tools.to_png(img.rgb, img.size, output=path)
+        else:
+            pyautogui.screenshot(path)
+        return json.dumps({"ok": True, "path": path})
+    except Exception as e:
+        return f"Capture impossible : {e}"
+
+def list_dir(path="~"):
+    p = os.path.expanduser(path)
+    if not os.path.isdir(p): return f"Dossier introuvable : {p}"
+    items = sorted(os.listdir(p))[:80]
+    return "\n".join(("[d] " if os.path.isdir(os.path.join(p, i)) else "[f] ") + i for i in items) or "(vide)"
+
+def read_file(path, max_chars=4000):
+    p = os.path.expanduser(path)
+    try:
+        with open(p, "r", encoding="utf-8", errors="replace") as f:
+            return f.read()[:int(max_chars)]
+    except Exception as e: return f"Lecture impossible : {e}"
+
+def write_file(path, content):
+    p = os.path.expanduser(path)
+    os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f: f.write(content)
+    return f"Écrit dans {p} ({len(content)} caractères)."
+
+def search_files(pattern, root="~"):
+    hits = []
+    base = os.path.expanduser(root)
+    for dirpath, _, _ in os.walk(base):
+        for f in glob.glob(os.path.join(dirpath, pattern)):
+            hits.append(f)
+            if len(hits) >= 40: break
+        if len(hits) >= 40: break
+    return "\n".join(hits) or "Aucun fichier trouvé."
+
+def create_folder(path):
+    p = os.path.expanduser(path); os.makedirs(p, exist_ok=True)
+    return f"Dossier créé : {p}"
+
+def delete_path(path):
+    p = os.path.expanduser(path)
+    if os.path.isdir(p): shutil.rmtree(p)
+    else: os.remove(p)
+    return f"Supprimé : {p}"
+
+def open_url(url):
+    if not re.match(r"^https?://", url): url = "https://" + url
+    import webbrowser; webbrowser.open(url)
+    return f"Page ouverte : {url}"
+
+def web_search(query, count=5):
+    try:
+        q = urllib.parse.quote_plus(query)
+        req = urllib.request.Request(f"https://duckduckgo.com/html/?q={q}",
+                                     headers={"User-Agent": "Mozilla/5.0"})
+        html = urllib.request.urlopen(req, timeout=15).read().decode("utf-8", "replace")
+        results = re.findall(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', html)
+        clean = lambda s: re.sub(r"<[^>]+>", "", s).strip()
+        out = [f"{i+1}. {clean(t)} -> {u}" for i, (u, t) in enumerate(results[:int(count)])]
+        return "\n".join(out) or "Aucun résultat."
+    except Exception as e:
+        return f"Recherche impossible : {e}"
+
+def download_file(url, dest=""):
+    d = os.path.expanduser(dest or os.path.join(DATA_DIR, os.path.basename(urllib.parse.urlparse(url).path) or "fichier"))
+    urllib.request.urlretrieve(url, d)
+    return f"Téléchargé vers {d}"
+
+def clipboard(action="get", text=""):
+    try:
+        if IS_WIN:
+            if action == "set":
+                subprocess.run("clip", input=text.encode("utf-16le"), check=True)
+                return "Presse-papiers modifié."
+            return sh("powershell -NoProfile -Command Get-Clipboard", timeout=10)[:2000] or "(vide)"
+        import pyperclip
+        if action == "set": pyperclip.copy(text); return "Presse-papiers modifié."
+        return pyperclip.paste() or "(vide)"
+    except Exception as e: return f"Presse-papiers indisponible : {e}"
+
+def key_press(key):
+    if not pyautogui: return "Contrôle clavier indisponible."
+    pyautogui.press(key); return f"Touche {key} envoyée."
+
+def type_text(text):
+    if not pyautogui: return "Contrôle clavier indisponible."
+    pyautogui.typewrite(text, interval=0.01); return "Texte tapé."
+
+def mouse(action="click", x=0, y=0):
+    if not pyautogui: return "Contrôle souris indisponible."
+    if action == "move": pyautogui.moveTo(int(x), int(y), duration=0.2)
+    elif action == "click": pyautogui.click(int(x), int(y))
+    elif action == "doubleclick": pyautogui.doubleClick(int(x), int(y))
+    elif action == "rightclick": pyautogui.rightClick(int(x), int(y))
+    elif action == "scroll": pyautogui.scroll(int(y) if y else -3)
+    return f"Souris : {action}."
+
+def media_key(key):
+    if not pyautogui: return "Contrôle média indisponible."
+    pyautogui.press(key); return f"Média : {key}."
+
+def set_volume(level):
+    if IS_WIN:
+        return sh(f"(New-Object -ComObject WScript.Shell) | Out-Null; "
+                  f"$o = New-Object -ComObject WScript.Shell; "
+                  f"for($i=0;$i -lt 50;$i++){{$o.SendKeys([char]174)}}; "
+                  f"$steps = [int]({int(level)}/2); for($i=0;$i -lt $steps;$i++){{$o.SendKeys([char]175)}}", timeout=15)
+    return "Volume réglable seulement sous Windows pour l'instant."
+
+def notify(title, message):
+    try:
+        if IS_WIN:
+            esc = lambda s: s.replace("'", "''")
+            sh(f"[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; "
+               f"$t=[Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02); "
+               f"$x=$t.GetElementsByTagName('text'); $x.Item(0).AppendChild($t.CreateTextNode('{esc(title)}'))|Out-Null; "
+               f"$x.Item(1).AppendChild($t.CreateTextNode('{esc(message)}'))|Out-Null; "
+               f"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('JARVIS NEO').Show([Windows.UI.Notifications.ToastNotification]::new($t))", timeout=15)
+            return "Notification affichée."
+        return "Notification affichée (console)." 
+    except Exception as e: return f"Notification impossible : {e}"
+
+def power(action="lock"):
+    acts = {"lock": ("rundll32.exe user32.dll,LockWorkStation", "pmset displaysleepnow", "gnome-screensaver-command -l"),
+            "sleep": ("rundll32.exe powrprof.dll,SetSuspendState 0,1,0", "pmset sleepnow", "systemctl suspend"),
+            "shutdown": ("shutdown /s /t 60", "shutdown -h +1", "shutdown -h +1"),
+            "restart": ("shutdown /r /t 60", "shutdown -r +1", "shutdown -r +1")}
+    cmd = acts.get(action, acts["lock"])[0 if IS_WIN else 1 if IS_MAC else 2]
+    subprocess.Popen(cmd, shell=True)
+    return f"Action '{action}' lancée (60 s pour annuler si extinction/redémarrage)."
+
+# ---------- notes / mémoire / tâches / rappels ----------
+def remember(fact):
+    mem = _load("memory.json", []); mem.append({"fact": fact, "date": datetime.datetime.now().isoformat(timespec="minutes")})
+    _save("memory.json", mem[-200:]); return f"Mémorisé : {fact}"
+
+def recall(query=""):
+    mem = _load("memory.json", [])
+    if not query: return "\n".join(f"- {m['fact']}" for m in mem[-20:]) or "Mémoire vide."
+    hits = [m["fact"] for m in mem if query.lower() in m["fact"].lower()]
+    return "\n".join(hits) or "Rien trouvé en mémoire."
+
+def add_task(task, due=""):
+    tasks = _load("tasks.json", [])
+    tasks.append({"task": task, "due": due, "done": False, "created": datetime.datetime.now().isoformat(timespec="minutes")})
+    _save("tasks.json", tasks); return f"Tâche ajoutée : {task}" + (f" (échéance {due})" if due else "")
+
+def list_tasks():
+    tasks = _load("tasks.json", [])
+    open_t = [t for t in tasks if not t["done"]]
+    return "\n".join(f"- {t['task']}" + (f" (échéance {t['due']})" if t["due"] else "") for t in open_t) or "Aucune tâche en cours."
+
+def complete_task(task):
+    tasks = _load("tasks.json", [])
+    for t in tasks:
+        if task.lower() in t["task"].lower() and not t["done"]: t["done"] = True; _save("tasks.json", tasks); return f"Tâche terminée : {t['task']}"
+    return "Tâche non trouvée."
+
+REMINDERS_FILE = os.path.join(DATA_DIR, "reminders.json")
+def add_reminder(message, minutes):
+    rem = _load("reminders.json", [])
+    when = datetime.datetime.now() + datetime.timedelta(minutes=int(minutes))
+    rem.append({"message": message, "at": when.isoformat(timespec="seconds")}); _save("reminders.json", rem)
+    return f"Rappel programmé dans {minutes} min : {message}"
+
+def check_reminders():
+    rem = _load("reminders.json", []); due = [r for r in rem if r["at"] <= datetime.datetime.now().isoformat(timespec="seconds")]
+    if due:
+        _save("reminders.json", [r for r in rem if r not in due])
+        for r in due: notify("JARVIS NEO - Rappel", r["message"])
+        return "Rappels déclenchés : " + " | ".join(r["message"] for r in due)
+    return "Aucun rappel arrivé à échéance."
+
+# ---------- vision : voir et interagir avec l'écran ----------
+def _vision_cfg():
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
+    try:
+        with open(p, "r", encoding="utf-8") as f: return json.load(f)
+    except Exception: return {}
+
+def _vision(prompt, image_path):
+    """Envoie une capture à un modèle de vision (Groq) et renvoie sa réponse."""
+    cfg = _vision_cfg()
+    key = cfg.get("groq_api_key", "")
+    if not key or key.startswith("COLLE"): return "Pas de clé Groq configurée."
+    model = cfg.get("vision_model", "meta-llama/llama-4-scout-17b-16e-instruct")
+    with open(image_path, "rb") as f:
+        import base64
+        b64 = base64.b64encode(f.read()).decode()
+    r = requests.post("https://api.groq.com/openai/v1/chat/completions",
+                      headers={"Authorization": f"Bearer {key}"},
+                      json={"model": model, "max_tokens": 1024, "messages": [{"role": "user", "content": [
+                          {"type": "text", "text": prompt},
+                          {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}}
+                      ]}]}, timeout=60)
+    r.raise_for_status()
+    return r.json()["choices"][0]["message"]["content"]
+
+def _shot():
+    out = screenshot()
+    try: return json.loads(out)["path"]
+    except Exception: return None
+
+def see_screen(question="Décris l'écran : fenêtres ouvertes, texte visible, boutons, état général."):
+    """L'IA REGARDE l'écran et répond à une question dessus."""
+    path = _shot()
+    if not path: return "Capture impossible."
+    return _vision("Tu vois l'écran du PC de Carl. " + question + " Réponds en français, précis et court.", path)
+
+def click_text(target):
+    """Trouve un élément à l'écran par son texte/apparence et clique dessus."""
+    path = _shot()
+    if not path: return "Capture impossible."
+    out = _vision('Sur cette capture d\'écran, trouve : "' + target + '". '
+                  "Réponds UNIQUEMENT par du JSON : {\"found\": true/false, \"x\": <pixel x du centre>, \"y\": <pixel y du centre>}. "
+                  "Les pixels sont dans les dimensions réelles de l'image.", path)
+    try:
+        m = re.search(r"\{.*\}", out, re.S)
+        d = json.loads(m.group(0))
+        if not d.get("found"): return f"'{target}' pas trouvé à l'écran."
+        x, y = int(d["x"]), int(d["y"])
+        if pyautogui:
+            pyautogui.click(x, y)
+            return f"Cliqué sur '{target}' en ({x}, {y})."
+        return f"'{target}' trouvé en ({x}, {y}) mais contrôle souris indisponible."
+    except Exception:
+        return "Localisation impossible : " + out[:300]
+
+def type_into(target, text):
+    """Clique sur un champ puis tape du texte dedans."""
+    c = click_text(target)
+    if "Cliqué" not in c: return c
+    time.sleep(0.4)
+    return type_text(text)
+
+def hotkey(combo):
+    """Raccourci clavier, ex: 'ctrl+s', 'win+d', 'alt+tab', 'ctrl+shift+esc'."""
+    if not pyautogui: return "Contrôle clavier indisponible."
+    keys = [k.strip() for k in combo.lower().split("+")]
+    pyautogui.hotkey(*keys)
+    return f"Raccourci {combo} envoyé."
+
+SHORTCUTS_FILE = os.path.join(DATA_DIR, "shortcuts.json")
+def learn_shortcut(name, keys, context=""):
+    """Mémorise un raccourci appris (l'IA l'appelle quand elle en découvre un qui marche)."""
+    s = _load("shortcuts.json", {})
+    s[name.lower()] = {"keys": keys, "context": context, "learned": datetime.datetime.now().isoformat(timespec="minutes")}
+    _save("shortcuts.json", s)
+    return f"Raccourci mémorisé : {name} = {keys}" + (f" (dans {context})" if context else "")
+
+def recall_shortcuts(query=""):
+    s = _load("shortcuts.json", {})
+    if not s: return "Aucun raccourci appris pour l'instant."
+    items = [(k, v["keys"], v.get("context", "")) for k, v in s.items()]
+    if query:
+        items = [i for i in items if query.lower() in i[0].lower() or query.lower() in i[1].lower()]
+    return "\n".join(f"{k} = {keys}" + (f" ({ctx})" if ctx else "") for k, keys, ctx in items) or "Rien trouvé."
