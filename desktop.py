@@ -24,10 +24,27 @@ def fallback_edge():
     else:
         import webbrowser; webbrowser.open("http://127.0.0.1:8000")
 
+def start_hotkeys():
+    """F9 global : marche meme si la fenetre JARVIS n'est pas au premier plan."""
+    try:
+        import keyboard, webview
+        def js(win, code):
+            try: win.evaluate_js(code)
+            except Exception: pass
+        def down(e):
+            for w in webview.windows: js(w, "typeof pttDown==='function'&&pttDown()")
+        def up(e):
+            for w in webview.windows: js(w, "typeof pttUp==='function'&&pttUp()")
+        keyboard.on_press_key("f9", down)
+        keyboard.on_release_key("f9", up)
+        print("F9 global actif")
+    except Exception as e:
+        print("F9 global indisponible (keyboard requis) :", e)
+
 try:
     import webview
     webview.create_window("J.A.R.V.I.S NEO 2", "http://127.0.0.1:8000",
                           width=1360, height=840, background_color="#02060c")
-    webview.start()
+    webview.start(start_hotkeys)
 except Exception:
     fallback_edge()

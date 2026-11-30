@@ -384,9 +384,12 @@ function speak(t){if(!voiceOn||!("speechSynthesis" in window)||!t)return;
 function stopSpeak(){try{speechSynthesis.cancel()}catch(e){}}
 /* push-to-talk : tu parles tant que le bouton est enfonce (ou F9). Clic rapide = une phrase, arret auto. */
 let micDownAt=0;
-$("mic").addEventListener("pointerdown",e=>{e.preventDefault();micDownAt=Date.now();if(!listening)startMic()});
-$("mic").addEventListener("pointerup",()=>{if(listening&&Date.now()-micDownAt>450)mic.stop()});
-document.addEventListener("keydown",e=>{if(e.key==="F9"){e.preventDefault();listening?mic.stop():startMic()}});
+function pttDown(){micDownAt=Date.now();if(!listening)startMic()}
+function pttUp(){if(listening&&Date.now()-micDownAt>450)mic.stop()}
+$("mic").addEventListener("pointerdown",e=>{e.preventDefault();pttDown()});
+$("mic").addEventListener("pointerup",()=>{pttUp()});
+document.addEventListener("keydown",e=>{if(e.key==="F9"&&!e.repeat){e.preventDefault();pttDown()}});
+document.addEventListener("keyup",e=>{if(e.key==="F9"){e.preventDefault();pttUp()}});
 function startMic(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){addMsg("sys","La voix marche dans Edge ou Chrome. En attendant : tape ta demande.");return}

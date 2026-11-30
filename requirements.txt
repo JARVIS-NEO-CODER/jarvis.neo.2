@@ -7,3 +7,4 @@ mss
 pyperclip
 websockets
 pywebview
+keyboard
