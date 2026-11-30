@@ -169,6 +169,7 @@ main{flex:1;display:grid;grid-template-columns:270px 1fr 270px;gap:12px;padding:
   <div class="hstat"><span><span class="dot on" id="conn"></span><span id="connlbl">CONNEXION</span></span><span id="clock">--:--</span></div>
   <button class="tgl on" id="voiceTgl" onclick="toggleVoice()">VOIX : ON</button>
   <button class="tgl" id="modeTgl" onclick="toggleMode()">MODE : --</button>
+  <button class="tgl" onclick="openSettings()">⚙ PARAMÈTRES</button>
 </header>
 <main>
   <!-- ============ COLONNE GAUCHE ============ -->
@@ -274,8 +275,46 @@ main{flex:1;display:grid;grid-template-columns:270px 1fr 270px;gap:12px;padding:
   <button id="send" onclick="send()">ENVOYER</button>
 </div>
 </div>
-<script>
-const $=id=>document.getElementById(id);
+<div id="settings" hidden onclick="if(event.target===this)closeSettings()">
+  <div class="spanel">
+    <h3>PARAMÈTRES</h3>
+    <label>Clé API Groq</label>
+    <input type="password" id="cfgKey" placeholder="gsk_..." autocomplete="off">
+    <div class="hint" id="cfgKeyState">--</div>
+    <label>Mode initiatives</label>
+    <select id="cfgMode">
+      <option value="off">OFF (jamais d'initiatives)</option>
+      <option value="suggest">SUGGEST (il propose)</option>
+      <option value="auto">AUTO (il agit)</option>
+    </select>
+    <label>Modèle du cerveau</label>
+    <select id="cfgModel">
+      <option value="llama-3.3-70b-versatile">llama-3.3-70b (le plus malin)</option>
+      <option value="llama-3.1-8b-instant">llama-3.1-8b (le plus rapide)</option>
+    </select>
+    <button class="save" onclick="saveSettings()">ENREGISTRER</button>
+    <span id="cfgSaved" class="hint"></span>
+  </div>
+</div>
+<style>
+#settings{position:fixed;inset:0;background:rgba(2,6,12,.82);z-index:150;display:flex;align-items:center;justify-content:center}
+#settings[hidden]{display:none}
+.spanel{width:min(92vw,380px);border:1px solid var(--line);background:rgba(6,18,32,.97);padding:20px 22px;
+  box-shadow:0 0 30px rgba(79,216,255,.25);position:relative}
+.spanel::before,.spanel::after{content:"";position:absolute;width:12px;height:12px}
+.spanel::before{top:-1px;left:-1px;border-top:2px solid var(--cyan);border-left:2px solid var(--cyan)}
+.spanel::after{bottom:-1px;right:-1px;border-bottom:2px solid var(--cyan);border-right:2px solid var(--cyan)}
+.spanel h3{font-family:Consolas,monospace;font-size:12px;letter-spacing:.3em;color:var(--cyan);margin-bottom:14px}
+.spanel label{display:block;font-family:Consolas,monospace;font-size:10px;letter-spacing:.2em;color:var(--muted);margin:12px 0 5px;text-transform:uppercase}
+.spanel input,.spanel select{width:100%;background:rgba(8,26,44,.9);border:1px solid var(--line);color:var(--text);
+  padding:9px 11px;font-size:13px;outline:none;font-family:inherit}
+.spanel input:focus,.spanel select:focus{border-color:var(--cyan);box-shadow:0 0 8px var(--glow)}
+.spanel .save{width:100%;margin-top:16px;padding:10px;border:1px solid var(--cyan);background:rgba(79,216,255,.14);
+  color:var(--cyan);font-family:Consolas,monospace;letter-spacing:.2em;cursor:pointer}
+.spanel .save:hover{background:rgba(79,216,255,.3);color:#fff}
+.hint{font-family:Consolas,monospace;font-size:10.5px;color:var(--muted);margin-top:5px;min-height:14px}
+</style>
+</head>
 let ws=null,voiceOn=true,mode="--",mic=null,listening=false,lastConfirm=null,connected=false;
 const BOOT=["Initialisation du noyau J.A.R.V.I.S NEO 2...","Chargement des 36 modules d'action...","Connexion au serveur local...","Calibration des capteurs système...","Plan technique affiché. Interface prête."];
 let bi=0,prog=0;
@@ -399,6 +438,20 @@ async function toggleMode(){const nx=mode==="off"?"suggest":(mode==="suggest"?"a
   try{await fetch("/api/mode/"+nx,{method:"POST"});mode=nx;
   $("modeTgl").textContent="MODE : "+(nx==="off"?"OFF":nx.toUpperCase());
   $("modeTgl").className="tgl"+(nx!=="off"?" on":"");addMsg("sys","Mode initiatives : "+nx)}catch(e){}}
+async function openSettings(){$("settings").hidden=false;
+  try{const j=await (await fetch("/api/config")).json();
+    $("cfgKeyState").textContent=j.groq_key_set?("Clé enregistrée : "+j.groq_masked):"Aucune clé enregistrée — colle-la ci-dessus";
+    $("cfgMode").value=j.initiative_mode||"suggest";
+    $("cfgModel").value=j.model||"llama-3.3-70b-versatile";
+  }catch(e){$("cfgKeyState").textContent="Serveur injoignable"}}
+function closeSettings(){$("settings").hidden=true}
+async function saveSettings(){
+  const body={initiative_mode:$("cfgMode").value,model:$("cfgModel").value};
+  const k=$("cfgKey").value.trim();if(k)body.groq_api_key=k;
+  try{await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    $("cfgSaved").textContent="Enregistré ✓";$("cfgKey").value="";
+    refreshState();setTimeout(()=>{closeSettings();$("cfgSaved").textContent=""},1100)}
+  catch(e){$("cfgSaved").textContent="Échec : serveur injoignable"}}
 setInterval(refreshState,3000);refreshState();connect();
 if("speechSynthesis" in window)speechSynthesis.getVoices();
 </script>

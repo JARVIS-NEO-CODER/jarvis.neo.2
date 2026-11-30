@@ -166,6 +166,29 @@ async def state():
     return {"pc": actions.system_info(), "tasks": actions.list_tasks(),
             "memory": actions.recall(), "mode": _config().get("initiative_mode", "suggest")}
 
+@app.get("/api/config")
+async def get_config():
+    cfg = _config()
+    k = cfg.get("groq_api_key", "")
+    masked = (k[:6] + "..." + k[-4:]) if len(k) > 12 else ""
+    return {"groq_key_set": bool(k), "groq_masked": masked,
+            "initiative_mode": cfg.get("initiative_mode", "suggest"),
+            "model": cfg.get("model", "llama-3.3-70b-versatile")}
+
+@app.post("/api/config")
+async def set_config(body: dict):
+    cfg = _config()
+    k = (body.get("groq_api_key") or "").strip()
+    if k:
+        cfg["groq_api_key"] = k
+    if body.get("initiative_mode") in ("off", "suggest", "auto"):
+        cfg["initiative_mode"] = body["initiative_mode"]
+    if body.get("model"):
+        cfg["model"] = body["model"].strip()
+    with open(os.path.join(BASE, "config.json"), "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=2)
+    return {"ok": True, "groq_key_set": bool(cfg.get("groq_api_key"))}
+
 @app.post("/api/mode/{mode}")
 async def set_mode(mode: str):
     cfg = _config(); cfg["initiative_mode"] = mode
