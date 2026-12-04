@@ -316,6 +316,11 @@ body.tabopen #tabview{display:block}
       <option value="llama-3.3-70b-versatile">llama-3.3-70b (le plus malin)</option>
       <option value="llama-3.1-8b-instant">llama-3.1-8b (le plus rapide)</option>
     </select>
+    <label>Cerveau</label>
+    <select id="cfgBrain">
+      <option value="groq">GROQ (rapide, tout en local)</option>
+      <option value="fo">FO (mémoire longue, recherche, gros dossiers)</option>
+    </select>
     <button class="save" onclick="saveSettings()">ENREGISTRER</button>
     <span id="cfgSaved" class="hint"></span>
   </div>
@@ -523,14 +528,14 @@ async function openSettings(){$("settings").hidden=false;
     $("cfgMode").value=j.initiative_mode||"suggest";
     $("cfgModel").value=j.model||"llama-3.3-70b-versatile";
     $("cfgTgState").textContent=j.tg_set?("Bot enregistré : "+j.tg_masked):"Pas de bot — crée-le avec @BotFather sur Telegram";
-    $("cfgWake").checked=!!j.wake_word;
+    $("cfgWake").checked=!!j.wake_word;$("cfgBrain").value=j.brain||"groq";
   }catch(e){$("cfgKeyState").textContent="Serveur injoignable"}}
 function closeSettings(){$("settings").hidden=true}
 async function saveSettings(){
   const body={initiative_mode:$("cfgMode").value,model:$("cfgModel").value};
   const k=$("cfgKey").value.trim();if(k)body.groq_api_key=k;
   const tg=$("cfgTg").value.trim();if(tg)body.telegram_token=tg;
-  body.wake_word=$("cfgWake").checked;
+  body.wake_word=$("cfgWake").checked;body.brain=$("cfgBrain").value;
   try{await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     $("cfgSaved").textContent="Enregistré ✓";$("cfgKey").value="";
     refreshState();setTimeout(()=>{closeSettings();$("cfgSaved").textContent=""},1100)}

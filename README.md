@@ -95,3 +95,4 @@ les conversations de Carl, ses recherches approfondies, ses achats et son suivi 
 - PARAMÈTRES -> CONNECTER FO : le navigateur s'ouvre, appuie sur Autoriser (OAuth, jetons stockés dans config.json sur ce PC).
 - Ensuite, à la voix ou à l'écrit : "Jarvis, demande à Fo de..." et JARVIS transmet le dossier à Fo, puis lit sa réponse.
 - Jarvis reste la partie rapide locale (ouvrir des apps, volume, écran). Fo prend le long terme.
+- PARAMÈTRES -> Cerveau : tu choisis qui répond. GROQ = rapide, tout en local (et Jarvis peut quand même passer la main à Fo quand un dossier le mérite). FO = chaque message va chez Fo : sa mémoire de toutes les conversations, ses recherches, ses achats.

@@ -197,6 +197,7 @@ async def get_config():
             "model": cfg.get("model", "llama-3.3-70b-versatile"),
             "wake_word": cfg.get("wake_word", True),
             "tts": cfg.get("tts", True), "conversation_mode": cfg.get("conversation_mode", True),
+            "brain": cfg.get("brain", "groq"),
             "tg_set": bool(t), "tg_masked": tm}
 
 @app.post("/api/config")
@@ -218,6 +219,8 @@ async def set_config(body: dict):
         cfg["tts"] = bool(body["tts"])
     if "conversation_mode" in body:
         cfg["conversation_mode"] = bool(body["conversation_mode"])
+    if "brain" in body:
+        cfg["brain"] = body["brain"] if body["brain"] in ("groq", "fo") else "groq"
     with open(os.path.join(BASE, "config.json"), "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
     return {"ok": True, "groq_key_set": bool(cfg.get("groq_api_key"))}

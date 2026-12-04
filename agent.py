@@ -103,6 +103,10 @@ class Agent:
 
     def run(self, user_text, confirm=False):
         """Un tour complet : l'IA planifie, appelle ses outils, exécute, répond."""
+        if self.cfg.get("brain") == "fo":
+            # Cerveau FO : tout le message part chez Fo (mémoire longue, gros dossiers).
+            import fo_bridge
+            return fo_bridge.fo_chat(user_text)
         key = self.cfg.get("groq_api_key", "")
         if not key:
             return "Pas de clé Groq configurée. Mets ta clé dans config.json (groq_api_key), gratuite sur console.groq.com."
