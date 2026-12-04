@@ -454,7 +454,7 @@ async function send(){
 }
 $("input").addEventListener("keydown",e=>{if(e.key==="Enter")send()});
 /* ---------- VOIX ---------- */
-function foConnect(){$("foState").textContent="Ouverture du navigateur...";fetch("/api/fo_connect",{method:"POST"}).then(r=>r.json()).then(j=>{$("foState").textContent=j.msg||"Regarde ton navigateur"});setTimeout(foStatus,4000)}
+function foConnect(){$("foState").textContent="Preparation...";fetch("/api/fo_connect",{method:"POST"}).then(r=>r.json()).then(j=>{if(j.url){$("foState").innerHTML='<a href="'+j.url+'" target="_blank" style="color:#4fd8ff">APPUYE ICI POUR AUTORISER</a> <span style="color:#8ab">(sur le PC)</span>'}else if(j.connected){$("foState").textContent="Deja connecte"}else{$("foState").textContent=j.msg||"Erreur"}}).catch(e=>{$("foState").textContent="Serveur pas a jour : ferme JARVIS et relance start.bat"});setTimeout(foStatus,8000)}
 function foStatus(){fetch("/api/fo_status").then(r=>r.json()).then(j=>{$("foState").textContent=j.text||"--"}).catch(()=>{})}
 foStatus();
 function toggleVoice(){voiceOn=!voiceOn;$("voiceTgl").textContent="VOIX : "+(voiceOn?"ON":"OFF");$("voiceTgl").className="tgl"+(voiceOn?" on":"");if(!voiceOn)stopSpeak();try{fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tts:voiceOn})})}catch(e){}}

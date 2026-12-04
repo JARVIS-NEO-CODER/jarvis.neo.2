@@ -64,57 +64,80 @@ def _refresh(fo):
     c = _cfg(); c["fo"] = fo; _save_cfg(c)
     _SESS.update({"sid": None, "ready": False})
 
-def connect(interactive=True, timeout=180):
-    """Premiere liaison : ouvre le navigateur, Carl appuie sur Autoriser."""
+_pending = {}
+
+def start_link():
+    """Prepare la liaison et renvoie l'URL d'autorisation a ouvrir dans le navigateur du PC."""
     fo = _fo_cfg()
     if fo.get("refresh_token"):
-        try: _refresh(fo)
-        except Exception: pass
-        else: return True
-    if not interactive:
-        raise RuntimeError("Fo non connecte : PARAMETRES puis CONNECTER FO")
+        try:
+            _refresh(fo)
+            return {"connected": True}
+        except Exception:
+            pass
     client_id = fo.get("client_id") or _register_client()
     verifier = secrets.token_urlsafe(64)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     state = secrets.token_urlsafe(16)
+    _pending[state] = {"verifier": verifier, "client_id": client_id}
     url = BASE + "/oauth/authorize?" + urllib.parse.urlencode({
         "response_type": "code", "client_id": client_id, "redirect_uri": REDIRECT,
         "scope": "mcp", "state": state, "code_challenge": challenge,
         "code_challenge_method": "S256"})
+    threading.Thread(target=_wait_callback, args=(state,), daemon=True).start()
+    return {"url": url}
+
+def _wait_callback(state):
+    """Serve sur le port local et attend le retour d'autorisation (5 min max)."""
+    info = _pending.get(state)
+    if not info: return
     got = {}
     class H(BaseHTTPRequestHandler):
         def do_GET(self):
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            got["code"] = (q.get("code") or [""])[0]
-            got["state"] = (q.get("state") or [""])[0]
+            if (q.get("state") or [""])[0] == state and q.get("code"):
+                got["code"] = q["code"][0]
             self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers()
-            self.wfile.write("<meta charset='utf-8'><body style='font-family:sans-serif;background:#04121f;color:#4fd8ff;text-align:center;padding-top:60px'><h1>FO CONNECTE</h1><p>Fo est lie a JARVIS. Tu peux fermer cette page.</p></body>".encode())
+            ok = "code" in got
+            msg = "FO CONNECTE : tu peux fermer cette page." if ok else "State inattendu, referme et recommence depuis JARVIS."
+            self.wfile.write(("<meta charset='utf-8'><body style='font-family:sans-serif;background:#04121f;color:#4fd8ff;text-align:center;padding-top:60px'><h1>JARVIS</h1><p>" + msg + "</p></body>").encode())
         def log_message(self, *a): pass
-    srv = HTTPServer(("127.0.0.1", 8799), H)
+    srv = None
+    for _ in range(5):
+        try:
+            srv = HTTPServer(("127.0.0.1", 8799), H); break
+        except OSError:
+            time.sleep(0.5)
+    if srv is None: return
     srv.timeout = 5
-    threading.Thread(target=lambda: (_ for _ in ()).throw(OSError), daemon=True).start() if False else None
-    webbrowser.open(url)
-    end = time.time() + timeout
+    end = time.time() + 300
     while "code" not in got and time.time() < end:
         try: srv.handle_request()
         except Exception: break
     srv.server_close()
-    if "code" not in got: raise RuntimeError("Pas de reponse du navigateur (delai depasse)")
-    if got.get("state") != state: raise RuntimeError("State OAuth invalide")
+    code = got.get("code")
+    if code:
+        try: _exchange(state, code)
+        except Exception as e:
+            print("Liaison Fo : echange du jeton rate :", e)
+    _pending.pop(state, None)
+
+def _exchange(state, code):
+    info = _pending.get(state)
+    if not info: return
     r = requests.post(BASE + "/oauth/token", data={
-        "grant_type": "authorization_code", "code": got["code"],
-        "redirect_uri": REDIRECT, "client_id": client_id,
-        "code_verifier": verifier}, timeout=30)
+        "grant_type": "authorization_code", "code": code,
+        "redirect_uri": REDIRECT, "client_id": info["client_id"],
+        "code_verifier": info["verifier"]}, timeout=30)
     if r.status_code >= 400:
         raise RuntimeError("Jeton refuse : " + r.text[:200])
     t = r.json()
     c = _cfg()
-    c["fo"] = {"client_id": client_id, "access_token": t["access_token"],
+    c["fo"] = {"client_id": info["client_id"], "access_token": t["access_token"],
                "refresh_token": t.get("refresh_token", ""),
                "expires_at": time.time() + int(t.get("expires_in", 3600)) - 60}
     _save_cfg(c)
     _SESS.update({"sid": None, "ready": False})
-    return True
 
 def _ensure_token():
     fo = _fo_cfg()

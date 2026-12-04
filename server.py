@@ -75,16 +75,17 @@ chat_pending = threading.Event()
 
 @app.post("/api/fo_connect")
 def api_fo_connect():
-    import threading as _th, fo_bridge
-    def _go():
-        try:
-            fo_bridge.connect(interactive=True)
-            push({"type": "answer", "served": True,
-                  "text": "Fo est connecté à JARVIS. Il a maintenant ma mémoire longue, mes recherches et mes actions."})
-        except Exception as e:
-            push({"type": "answer", "served": True, "text": "Connexion Fo échouée : " + str(e)[:160]})
-    _th.Thread(target=_go, daemon=True).start()
-    return {"ok": True, "msg": "Navigateur ouvert : appuie sur Autoriser sur la page Wajo."}
+    import threading as _th, fo_bridge, webbrowser
+    d = fo_bridge.start_link()
+    if d.get("url"):
+        def _open(): 
+            try: webbrowser.open(d["url"])
+            except Exception: pass
+        _th.Thread(target=_open, daemon=True).start()
+        d["msg"] = "Page Wajo ouverte (ou lien ci-dessous) : appuie sur Autoriser, depuis le PC."
+    elif d.get("connected"):
+        d["msg"] = "Fo est deja connecte."
+    return d
 
 @app.get("/api/fo_status")
 def api_fo_status():
