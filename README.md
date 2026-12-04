@@ -106,3 +106,11 @@ Jarvis pilote une ampoule Wi-Fi Tuya directement sur le reseau local.
 4. A la voix : "Jarvis, allume la lumiere", "Jarvis, lumiere rouge a 50 %", "Jarvis, eteins".
 Note : la voie Google Home officielle est un SDK mobile avec projet Google Cloud : beaucoup
 plus lourd que le controle local direct.
+
+### Et Google Home ?
+
+La meme ampoule peut tourner avec les deux. Si une enceinte Nest / Google Home existe a la maison :
+1. Dans l app Google Home : Ajouter, Associer un appareil, choisir Smart Life (ou Tuya).
+2. Se connecter avec le compte Smart Life : l ampoule apparait dans Google Home.
+3. Du coup "OK Google, allume la lumiere" fonctionne aussi, pendant que Jarvis la pilote en local.
+Pas de compte ni de projet Google Cloud a creer pour Jarvis : il garde son controle direct en LAN.
