@@ -369,7 +369,7 @@ function sendWS(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))}
 async function handle(m){
   if(m.type==="status"){$("typing").style.display="block";$("coreS").textContent="TRAITEMENT"}
   else if(m.type==="confirm"){showConfirm(m.question)}
-  else if(m.type==="answer"){$("typing").style.display="none";addMsg("jarvis",m.text,m.image);speak(m.text);$("coreS").textContent="NOYAU";$("lat").textContent=""}
+  else if(m.type==="answer"){$("typing").style.display="none";addMsg("jarvis",m.text,m.image);if(!m.served)speak(m.text);$("coreS").textContent="NOYAU";$("lat").textContent=""}
   else if(m.type==="idea"){addMsg("sys","IDEA : "+m.text);speak("Suggestion : "+m.text)}
 }
 function showConfirm(q){if(lastConfirm)return;lastConfirm=q;
@@ -383,8 +383,19 @@ function esc(s){return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replac
 function addMsg(who,text,image){
   const d=document.createElement("div");
   if(who==="sys"){d.className="msg sys";d.textContent=text}
-  else{d.className="msg "+who;d.innerHTML='<div class="who">'+(who==="user"?"CARL":"JARVIS")+'</div>'+esc(text).replace(/\n/g,"<br>");
-    if(image){const i=document.createElement("img");i.src=image;d.appendChild(i)}}
+  else{
+    d.className="msg "+who;
+    const html=t=>esc(t).replace(/\n/g,"<br>");
+    if(who==="jarvis"&&text&&text.length>30){
+      d.innerHTML='<div class="who">JARVIS</div><span class="tw"></span>';
+      const tw=d.querySelector(".tw");let i=0;
+      const tm=setInterval(()=>{i=Math.min(text.length,i+3);tw.innerHTML=html(text.slice(0,i));scroll();
+        if(i>=text.length){clearInterval(tm);if(image){const im=document.createElement("img");im.src=image;d.appendChild(im);scroll()}}},14);
+    }else{
+      d.innerHTML='<div class="who">'+(who==="user"?"CARL":"JARVIS")+'</div>'+html(text);
+      if(image){const i=document.createElement("img");i.src=image;d.appendChild(i)}
+    }
+  }
   $("thread").appendChild(d);scroll();return d}
 function scroll(){const t=$("thread");t.scrollTop=t.scrollHeight}
 const TABS={
@@ -435,7 +446,7 @@ async function send(){
 }
 $("input").addEventListener("keydown",e=>{if(e.key==="Enter")send()});
 /* ---------- VOIX ---------- */
-function toggleVoice(){voiceOn=!voiceOn;$("voiceTgl").textContent="VOIX : "+(voiceOn?"ON":"OFF");$("voiceTgl").className="tgl"+(voiceOn?" on":"");if(!voiceOn)stopSpeak()}
+function toggleVoice(){voiceOn=!voiceOn;$("voiceTgl").textContent="VOIX : "+(voiceOn?"ON":"OFF");$("voiceTgl").className="tgl"+(voiceOn?" on":"");if(!voiceOn)stopSpeak();try{fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tts:voiceOn})})}catch(e){}}
 function speak(t){if(!voiceOn||!("speechSynthesis" in window)||!t)return;
   const u=new SpeechSynthesisUtterance(t.slice(0,400));u.lang="fr-FR";u.rate=1.05;
   const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith("fr"));if(v)u.voice=v;speechSynthesis.speak(u)}

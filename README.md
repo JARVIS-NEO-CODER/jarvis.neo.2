@@ -80,4 +80,10 @@ Plus besoin d'editer config.json a la main.
 
 ## Mot d'activation "Jarvis"
 
-Si tu portes ton casque, dis simplement "Jarvis" : il t'écoute, exécute, et répond à voix haute. L'écoute du mot est 100 % locale (rien ne sort du PC avant le mot), elle se coupe dans PARAMÈTRES. Le premier lancement télécharge le petit modèle (~50 Mo).
+Si tu portes ton casque, dis simplement "Jarvis" : il t'écoute, exécute, et répond à voix haute avec une voix neurale française (Corentin, edge-tts). Tout est local et naturel :
+- il capte ta phrase et s'arrête tout seul quand tu te tais (détection de voix, plus de durée fixe) ;
+- **mode conversation** : pendant 8 s après sa réponse, il enchaîne tes relances SANS redire "Jarvis" ;
+- **interruption** : dis "Jarvis" pendant qu'il parle, il se coupe et t'écoute ;
+- **muet** : dis "chut", "muet" ou "silence", il baisse la voix jusqu'à ce que tu la réactives dans PARAMÈTRES.
+
+L'écoute du mot est 100 % locale (rien ne sort du PC avant le mot), elle se coupe dans PARAMÈTRES. Le premier lancement télécharge le petit modèle (~50 Mo).

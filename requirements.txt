@@ -11,3 +11,5 @@ keyboard
 openwakeword
 sounddevice
 numpy
+edge-tts
+pygame

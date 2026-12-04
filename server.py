@@ -178,6 +178,7 @@ async def get_config():
             "initiative_mode": cfg.get("initiative_mode", "suggest"),
             "model": cfg.get("model", "llama-3.3-70b-versatile"),
             "wake_word": cfg.get("wake_word", True),
+            "tts": cfg.get("tts", True), "conversation_mode": cfg.get("conversation_mode", True),
             "tg_set": bool(t), "tg_masked": tm}
 
 @app.post("/api/config")
@@ -195,6 +196,10 @@ async def set_config(body: dict):
         cfg["telegram_token"] = tg   # le bot se l'apercoit en quelques secondes, sans redemarrage
     if "wake_word" in body:
         cfg["wake_word"] = bool(body["wake_word"])
+    if "tts" in body:
+        cfg["tts"] = bool(body["tts"])
+    if "conversation_mode" in body:
+        cfg["conversation_mode"] = bool(body["conversation_mode"])
     with open(os.path.join(BASE, "config.json"), "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
     return {"ok": True, "groq_key_set": bool(cfg.get("groq_api_key"))}
@@ -240,7 +245,7 @@ if __name__ == "__main__":
 
 
 # ============================================================
-#  JARVIS PARTOUT : mot d'activation local + Telegram
+#  JARVIS PARTOUT v2 : voix neurale, VAD, mode conversation, interruption
 # ============================================================
 
 def _chunk(text, n=3800):
@@ -260,17 +265,52 @@ def transcribe_bytes(data, filename):
     except Exception:
         return ""
 
+def _sapi(text):
+    """Secours : voix Windows si pas de voix neurale possible."""
+    t = (text or "").replace('"', "'").replace("`", "'").replace("\n", " ")[:600]
+    subprocess.Popen(
+        ["powershell", "-NoProfile", "-Command",
+         'Add-Type -AssemblyName System.Speech;$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;'
+         '$s.Rate=2;$s.Speak("' + t + '")'],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
+
 def speak(text):
-    """Reponse a voix haute (voix Windows, locale, aucune donnee envoyee)."""
+    """Voix neurale gratuite (edge-tts, bien plus humaine que la voix Windows).
+    Renvoie True si la lecture a demarre : l'appelant peut surveiller une interruption."""
+    if not text or not _config().get("tts", True):
+        return False
     try:
-        if os.name != "nt" or not text:
-            return
-        t = (text or "").replace('"', "'").replace("`", "'").replace("\n", " ")[:600]
-        subprocess.Popen(
-            ["powershell", "-NoProfile", "-Command",
-             'Add-Type -AssemblyName System.Speech;$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;'
-             '$s.Rate=2;$s.Speak("' + t + '")'],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x08000000)
+        if os.name != "nt":
+            return False
+        import edge_tts, asyncio, tempfile, pygame
+        path = os.path.join(tempfile.gettempdir(), "jarvis_tts.mp3")
+        async def _go():
+            com = edge_tts.Communicate(text[:900], "fr-FR-CorentinNeural", rate="+10%")
+            await com.save(path)
+        asyncio.run(_go())
+        if not pygame.mixer.get_init():
+            pygame.mixer.init()
+        pygame.mixer.music.load(path)
+        pygame.mixer.music.play()
+        return True
+    except Exception:
+        try:
+            _sapi(text)
+        except Exception:
+            pass
+        return False
+
+def _tts_busy():
+    try:
+        import pygame
+        return bool(pygame.mixer.get_init() and pygame.mixer.music.get_busy())
+    except Exception:
+        return False
+
+def _tts_stop():
+    try:
+        import pygame
+        pygame.mixer.music.stop()
     except Exception:
         pass
 
@@ -316,9 +356,88 @@ def telegram_loop():
         except Exception:
             time.sleep(5)
 
+# --- micro : detection de voix (VAD), tout en local ---
+def _rms(a):
+    import numpy as np
+    return float(np.sqrt(np.mean(a.astype(np.float32) ** 2)))
+
+def wait_for_speech(st, wait_s=12, thresh=220):
+    """Attend une voix pendant wait_s. True des que Carl parle."""
+    import numpy as np, time
+    end = time.time() + wait_s
+    while time.time() < end:
+        d, _ = st.read(1600)
+        if _rms(np.frombuffer(bytes(d), dtype=np.int16)) > thresh:
+            return True
+    return False
+
+def record_order(st, max_s=15, thresh=220, silence_s=1.2):
+    """Capte la voix et s'arrete tout seul quand Carl se tait (plus de duree fixe)."""
+    import numpy as np
+    chunks = []
+    spoke = False
+    silent = 0.0
+    dur = 0.0
+    while True:
+        d, _ = st.read(1600)          # 100 ms
+        chunks.append(bytes(d)); dur += 0.1
+        r = _rms(np.frombuffer(bytes(d), dtype=np.int16))
+        if r > thresh:
+            spoke = True; silent = 0.0
+        elif spoke:
+            silent += 0.1
+            if silent >= silence_s: break
+        if dur >= max_s: break
+    return b"".join(chunks)
+
+def speak_and_watch(text, model, st):
+    """Parle en ecoutant : dire 'Jarvis' pendant qu'il parle coupe la voix.
+    Renvoie 'interrupted' si coupe, sinon None."""
+    if not speak(text):
+        time.sleep(0.2); return None
+    import numpy as np
+    while _tts_busy():
+        try:
+            data, _ = st.read(1280)
+            p = model.predict(np.frombuffer(bytes(data), dtype=np.int16))
+            if p.get("hey_jarvis", 0) > 0.5:
+                _tts_stop()
+                return "interrupted"
+        except Exception:
+            break
+    return None
+
+_MUTE = ("muet", "mute", "silence", "tais-toi", "tais toi", "chut")
+
+def _is_mute(txt):
+    t = (txt or "").lower()
+    return len(t) < 40 and any(w in t for w in _MUTE)
+
+def _go_mute():
+    cfg = _config(); cfg["tts"] = False
+    with open(os.path.join(BASE, "config.json"), "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=2)
+
+def _handle_voice(txt, model, st):
+    """Un ordre vocal : mute, ou execution + reponse voix. Renvoie l'etat de la lecture."""
+    txt = (txt or "").strip()
+    if not txt:
+        out = "Je n'ai pas entendu d'ordre."
+    elif _is_mute(txt):
+        _go_mute()
+        push({"type": "answer", "text": "Je me tais. Tu reactives ma voix dans PARAMETRES.", "served": True})
+        speak_and_watch("Je me tais.", model, st)
+        return "muted"
+    else:
+        push({"type": "status", "text": "ORDRE : " + txt[:80]})
+        out = run_agent(txt)
+    push({"type": "answer", "text": out, "served": True})
+    return speak_and_watch(out, model, st)
+
 def wake_loop():
     """Mot d'activation 'Jarvis' : ecoute LOCALE (rien ne sort du PC avant le mot),
-    puis capte l'ordre, l'execute sur le PC et repond a voix haute."""
+    capte l'ordre jusqu'au silence, l'execute, repond a voix haute,
+    puis MODE CONVERSATION : relances sans redire le nom, interruption possible."""
     cfg = _config()
     if not cfg.get("wake_word", True):
         return
@@ -341,9 +460,9 @@ def wake_loop():
         return
     print("Wake word 'Jarvis' actif (ecoute locale, casque ou micro par defaut)")
     while True:
-        if not _config().get("wake_word", True):
-            time.sleep(10); continue
         try:
+            if not _config().get("wake_word", True):
+                time.sleep(10); continue
             with sd.InputStream(samplerate=16000, channels=1, dtype="int16", blocksize=1280) as st:
                 armed = True
                 while armed:
@@ -351,22 +470,20 @@ def wake_loop():
                     p = model.predict(np.frombuffer(bytes(data), dtype=np.int16))
                     if p.get("hey_jarvis", 0) > 0.5:
                         armed = False
-            push({"type": "status", "text": "J'ECOUTE..."})
-            buf = b""
-            with sd.InputStream(samplerate=16000, channels=1, dtype="int16", blocksize=3200) as rec:
-                for _ in range(40):          # ~8 s de capture
-                    d, _ = rec.read(3200)
-                    buf += bytes(d)
-            txt = transcribe_bytes(buf, "ordre.wav").strip()
-            if not txt:
-                out = "Je n'ai pas entendu d'ordre."
-            else:
-                push({"type": "status", "text": "ORDRE : " + txt[:80]})
-                out = run_agent(txt)
-            speak(out)
-            push({"type": "answer", "text": out})
-            time.sleep(2)
-        except Exception as e:
+                push({"type": "status", "text": "J'ECOUTE..."})
+                if not wait_for_speech(st, 12):
+                    speak_and_watch("Je t'ecoute mais je n'entends rien. Reessaie.", model, st)
+                    continue
+                r = _handle_voice(transcribe_bytes(record_order(st), "ordre.wav"), model, st)
+                for _ in range(3):
+                    if not _config().get("conversation_mode", True):
+                        break
+                    if not wait_for_speech(st, 14 if r == "interrupted" else 8):
+                        break
+                    r = _handle_voice(transcribe_bytes(record_order(st), "ordre.wav"), model, st)
+                    if r == "muted":
+                        break
+        except Exception:
             time.sleep(3)
 
 threading.Thread(target=telegram_loop, daemon=True).start()
