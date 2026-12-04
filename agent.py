@@ -59,6 +59,7 @@ TOOLS = [
     {"name": "hotkey", "desc": "Envoie un raccourci clavier : 'ctrl+s', 'win+d', 'alt+tab', 'ctrl+shift+esc', 'win+l'...", "params": {"combo": "str"}},
     {"name": "learn_shortcut", "desc": "Mémorise un raccourci qui a marché (name, keys, context) pour devenir plus rapide la prochaine fois.", "params": {"name": "str", "keys": "str", "context": "str optionnel"}},
     {"name": "recall_shortcuts", "desc": "Relit les raccourcis appris.", "params": {"query": "str optionnel"}},
+    {"name": "lumiere", "desc": "Pilote l ampoule Wi-Fi de la maison : on, off, brightness (1-100), couleur (rouge, bleu, vert, violet, orange, blanc). Exemple : allume la lumiere, lumiere rouge a 50 pour cent.", "params": {"action": "str", "valeur": "str optionnel", "nom": "str optionnel"}},
     {"name": "fo", "desc": "Demander a Fo, l'assistante Wajo de Carl : memoire longue de toutes ses conversations, recherche approfondie, achats, appels, suivi sur plusieurs jours. A utiliser pour les gros dossiers, ce qui demande du recul, ou quand une info manque. Exemple : 'Fo, trouve le meilleur PC gamer a moins de 300 euros et propose-moi 3 options'.", "params": {"message": "str"}},
 ]
 

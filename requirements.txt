@@ -13,3 +13,4 @@ sounddevice
 numpy
 edge-tts
 pygame
+tinytuya

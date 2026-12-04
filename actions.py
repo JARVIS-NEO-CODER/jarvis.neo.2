@@ -395,8 +395,9 @@ def fo(message):
     import fo_bridge
     return fo_bridge.fo_chat(message)
 
+
 def lumiere(action="on", valeur=None, nom=None):
-    """Pilote une ampoule Wi-Fi Tuya en local : on / off / brightness (1-100) / couleur (ex 'red' ou 'bleu').
+    """Pilote une ampoule Wi-Fi Tuya en local : on / off / brightness (1-100) / couleur (ex rouge ou bleu).
     Necessite une ampoule configuree dans config.json sous "lights" (assistant tinytuya, une seule fois)."""
     try:
         cfg = json.load(open(CONFIG_PATH, encoding="utf-8"))
@@ -404,8 +405,8 @@ def lumiere(action="on", valeur=None, nom=None):
         cfg = {}
     lights = cfg.get("lights") or []
     if not lights:
-        return ("Pas d'ampoule configuree. Achete une ampoule Wi-Fi Tuya (~10 euros), installe-la avec l'app Tuya/Smart Life, "
-                "puis lance 'python -m tinytuya wizard' une fois : il ecrit les ampoules dans config.json (lumiere : "Jarvis, allume la lumiere").")
+        return ("Pas d ampoule configuree. Achete une ampoule Wi-Fi Tuya (environ 10 euros), installe-la avec l app "
+                "Tuya ou Smart Life, puis lance une seule fois : python -m tinytuya wizard")
     try:
         import tinytuya
     except Exception:
@@ -417,13 +418,11 @@ def lumiere(action="on", valeur=None, nom=None):
         try:
             d = tinytuya.BulbDevice(l["id"], l.get("ip"), l.get("key"))
             d.set_version(3.3)
-            if action == "on":
-                d.turn_on(); out.append(l.get("name", "ampoule") + " allumee")
-            elif action == "off":
+            if action == "off":
                 d.turn_off(); out.append(l.get("name", "ampoule") + " eteinte")
             elif action in ("brightness", "luminosite"):
                 v = max(10, min(100, int(valeur or 80)))
-                d.set_brightness_percentage(v); out.append(l.get("name", "ampoule") + " a " + str(v) + " %")
+                d.set_brightness_percentage(v); out.append(l.get("name", "ampoule") + " a " + str(v) + " pour cent")
             elif action in ("colour", "couleur"):
                 m = {"rouge": (255, 0, 0), "red": (255, 0, 0), "bleu": (0, 0, 255), "blue": (0, 0, 255),
                      "vert": (0, 255, 0), "green": (0, 255, 0), "violet": (128, 0, 255), "orange": (255, 128, 0),

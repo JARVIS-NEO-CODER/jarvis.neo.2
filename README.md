@@ -96,3 +96,13 @@ les conversations de Carl, ses recherches approfondies, ses achats et son suivi 
 - Ensuite, à la voix ou à l'écrit : "Jarvis, demande à Fo de..." et JARVIS transmet le dossier à Fo, puis lit sa réponse.
 - Jarvis reste la partie rapide locale (ouvrir des apps, volume, écran). Fo prend le long terme.
 - PARAMÈTRES -> Cerveau : tu choisis qui répond. GROQ = rapide, tout en local (et Jarvis peut quand même passer la main à Fo quand un dossier le mérite). FO = chaque message va chez Fo : sa mémoire de toutes les conversations, ses recherches, ses achats.
+
+## Maison connectee (ampoule Wi-Fi)
+
+Jarvis pilote une ampoule Wi-Fi Tuya directement sur le reseau local.
+1. Achete une ampoule Wi-Fi Tuya (~10 euros, vendue sous Smart Life / Tuya).
+2. Installe-la avec l app Tuya ou Smart Life sur ton telephone.
+3. Lance une seule fois : python -m tinytuya wizard (il note l ampoule dans config.json).
+4. A la voix : "Jarvis, allume la lumiere", "Jarvis, lumiere rouge a 50 %", "Jarvis, eteins".
+Note : la voie Google Home officielle est un SDK mobile avec projet Google Cloud : beaucoup
+plus lourd que le controle local direct.
