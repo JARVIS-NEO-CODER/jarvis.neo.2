@@ -8,3 +8,6 @@ pyperclip
 websockets
 pywebview
 keyboard
+openwakeword
+sounddevice
+numpy

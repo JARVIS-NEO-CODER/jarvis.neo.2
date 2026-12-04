@@ -298,6 +298,10 @@ body.tabopen #tabview{display:block}
     <label>Clé API Groq</label>
     <input type="password" id="cfgKey" placeholder="gsk_..." autocomplete="off">
     <div class="hint" id="cfgKeyState">--</div>
+    <label>Token du bot Telegram (pour parler à JARVIS de partout)</label>
+    <input type="password" id="cfgTg" placeholder="123456789:ABCdef..." autocomplete="off">
+    <div class="hint" id="cfgTgState">--</div>
+    <label class="chk"><input type="checkbox" id="cfgWake"> Mot d'activation "Jarvis" (écoute locale, casque/micro)</label>
     <label>Mode initiatives</label>
     <select id="cfgMode">
       <option value="off">OFF (jamais d'initiatives)</option>
@@ -330,6 +334,8 @@ body.tabopen #tabview{display:block}
   color:var(--cyan);font-family:Consolas,monospace;letter-spacing:.2em;cursor:pointer}
 .spanel .save:hover{background:rgba(79,216,255,.3);color:#fff}
 .hint{font-family:Consolas,monospace;font-size:10.5px;color:var(--muted);margin-top:5px;min-height:14px}
+.spanel .chk{display:flex;align-items:center;gap:8px;margin:14px 0 0;cursor:pointer}
+.spanel .chk input{width:auto;accent-color:#4fd8ff}
 </style>
 <script>
 const $=id=>document.getElementById(id);
@@ -499,11 +505,15 @@ async function openSettings(){$("settings").hidden=false;
     $("cfgKeyState").textContent=j.groq_key_set?("Clé enregistrée : "+j.groq_masked):"Aucune clé enregistrée — colle-la ci-dessus";
     $("cfgMode").value=j.initiative_mode||"suggest";
     $("cfgModel").value=j.model||"llama-3.3-70b-versatile";
+    $("cfgTgState").textContent=j.tg_set?("Bot enregistré : "+j.tg_masked):"Pas de bot — crée-le avec @BotFather sur Telegram";
+    $("cfgWake").checked=!!j.wake_word;
   }catch(e){$("cfgKeyState").textContent="Serveur injoignable"}}
 function closeSettings(){$("settings").hidden=true}
 async function saveSettings(){
   const body={initiative_mode:$("cfgMode").value,model:$("cfgModel").value};
   const k=$("cfgKey").value.trim();if(k)body.groq_api_key=k;
+  const tg=$("cfgTg").value.trim();if(tg)body.telegram_token=tg;
+  body.wake_word=$("cfgWake").checked;
   try{await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     $("cfgSaved").textContent="Enregistré ✓";$("cfgKey").value="";
     refreshState();setTimeout(()=>{closeSettings();$("cfgSaved").textContent=""},1100)}

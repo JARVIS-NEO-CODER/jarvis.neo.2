@@ -71,3 +71,13 @@ Bouton PARAMETRES dans la barre du haut :
 - Modele : llama-3.3-70b (malin) ou llama-3.1-8b (rapide).
 
 Plus besoin d'editer config.json a la main.
+
+## Jarvis partout (Telegram)
+
+1. Sur Telegram, ouvre @BotFather, envoie `/newbot`, choisis un nom (ex : jarvis_carl_bot) et garde le token.
+2. Ouvre PARAMÈTRES dans JARVIS, colle le token, ENREGISTRER : le bot démarre tout seul.
+3. Envoie un message texte ou une note vocale au bot depuis n'importe où dans le monde : JARVIS l'exécute sur le PC et te répond. Le PC doit être allumé et connecté.
+
+## Mot d'activation "Jarvis"
+
+Si tu portes ton casque, dis simplement "Jarvis" : il t'écoute, exécute, et répond à voix haute. L'écoute du mot est 100 % locale (rien ne sort du PC avant le mot), elle se coupe dans PARAMÈTRES. Le premier lancement télécharge le petit modèle (~50 Mo).
