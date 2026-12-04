@@ -456,10 +456,32 @@ def _handle_voice(txt, model, st):
     push({"type": "answer", "text": out, "served": True})
     return speak_and_watch(out, model, st)
 
+def _pick_input():
+    """Choisit le micro : prefere le casque, sinon le micro par defaut de Windows."""
+    try:
+        import sounddevice as sd
+        devs = sd.query_devices()
+    except Exception:
+        return None
+    try:
+        default = sd.default.device[0]
+    except Exception:
+        default = None
+    casque = None
+    for i, d in enumerate(devs):
+        try:
+            if int(d.get("max_input_channels", 0)) < 1: continue
+        except Exception: continue
+        name = (d.get("name") or "").lower()
+        if any(k in name for k in ("casque", "headset", "airpods", "wireless", "usb audio")):
+            casque = i; break
+    return casque if casque is not None else default
+
 def wake_loop():
-    """Mot d'activation 'Jarvis' : ecoute LOCALE (rien ne sort du PC avant le mot),
-    capte l'ordre jusqu'au silence, l'execute, repond a voix haute,
-    puis MODE CONVERSATION : relances sans redire le nom, interruption possible."""
+    """Ecoute permanente, 100 % locale. Deux detecteurs :
+    1) le modele 'hey jarvis' (rapide),
+    2) des qu'une voix parle (~0,7 s), la phrase est transcrite et prise en compte
+       si 'Jarvis' y figure. Rien ne sort du PC avant qu'une voix soit detectee."""
     cfg = _config()
     if not cfg.get("wake_word", True):
         return
@@ -480,31 +502,58 @@ def wake_loop():
     except Exception as e:
         print("Wake word indisponible :", e)
         return
-    print("Wake word 'Jarvis' actif (ecoute locale, casque ou micro par defaut)")
+    dev = _pick_input()
+    try:
+        if dev is not None:
+            print("Micro utilise :", sd.query_devices(dev)["name"])
+    except Exception: pass
+    print("Ecoute permanente active : dis simplement une phrase avec 'Jarvis' dedans")
+    def _ordre(txt, model, st):
+        r = _handle_voice(txt, model, st)
+        for _ in range(3):
+            if not _config().get("conversation_mode", True): break
+            if not wait_for_speech(st, 14 if r == "interrupted" else 8): break
+            r = _handle_voice(transcribe_bytes(record_order(st), "ordre.wav"), model, st)
+            if r == "muted": break
+        return r
+    from collections import deque
+    cooldown = 0.0
     while True:
         try:
             if not _config().get("wake_word", True):
                 time.sleep(10); continue
-            with sd.InputStream(samplerate=16000, channels=1, dtype="int16", blocksize=1280) as st:
-                armed = True
-                while armed:
+            with sd.InputStream(samplerate=16000, channels=1, dtype="int16", blocksize=1280, device=dev) as st:
+                ring = deque(maxlen=38)          # ~3 s de garde : le debut de la phrase n'est jamais perdu
+                wake_hits = 0
+                speech = 0
+                while True:
                     data, _ = st.read(1280)
-                    p = model.predict(np.frombuffer(bytes(data), dtype=np.int16))
-                    if p.get("hey_jarvis", 0) > 0.5:
-                        armed = False
-                push({"type": "status", "text": "J'ECOUTE..."})
-                if not wait_for_speech(st, 12):
-                    speak_and_watch("Je t'ecoute mais je n'entends rien. Reessaie.", model, st)
-                    continue
-                r = _handle_voice(transcribe_bytes(record_order(st), "ordre.wav"), model, st)
-                for _ in range(3):
-                    if not _config().get("conversation_mode", True):
-                        break
-                    if not wait_for_speech(st, 14 if r == "interrupted" else 8):
-                        break
-                    r = _handle_voice(transcribe_bytes(record_order(st), "ordre.wav"), model, st)
-                    if r == "muted":
-                        break
+                    a = np.frombuffer(bytes(data), dtype=np.int16)
+                    p = model.predict(a)
+                    if p.get("hey_jarvis", 0) > 0.35:
+                        wake_hits += 1
+                        if wake_hits >= 2:       # 160 ms d'affilee : moins de faux negatifs
+                            push({"type": "status", "text": "J'ECOUTE..."})
+                            if not wait_for_speech(st, 12):
+                                speak_and_watch("Je t'ecoute mais je n'entends rien. Reessaie.", model, st)
+                            else:
+                                _ordre(transcribe_bytes(record_order(st), "ordre.wav"), model, st)
+                            break
+                    else:
+                        wake_hits = 0
+                    if _rms(a) > 260:
+                        speech += 1
+                        if speech >= 8 and time.time() > cooldown:
+                            buf = b"".join(ring) + record_order(st, max_s=12, thresh=260, silence_s=1.0)
+                            txt = transcribe_bytes(buf, "phrase.wav").strip()
+                            if txt and "jarvis" in txt.lower():
+                                _ordre(txt, model, st)
+                            else:
+                                cooldown = time.time() + 4   # pas pour Jarvis : on oublie
+                            break
+                    else:
+                        speech = 0
+                    ring.append(bytes(data))
         except Exception:
             time.sleep(3)
 

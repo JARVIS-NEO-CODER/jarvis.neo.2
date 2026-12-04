@@ -157,6 +157,8 @@ def _rpc(method, params=None, notify=False, timeout=120):
         _SESS.update({"sid": None, "ready": False})
         _mcp_init()
         r = requests.post(MCP_URL, headers=_headers(), json=body, timeout=timeout)
+    if r.status_code == 202:
+        return None
     if r.status_code != 200:
         raise RuntimeError("Fo a repondu %s : %s" % (r.status_code, r.text[:200]))
     sid = r.headers.get("mcp-session-id")
@@ -181,7 +183,7 @@ def _mcp_init():
     _SESS["ready"] = True
 
 def _tools():
-    d = _rpc("tools/list", {}, timeout=30)
+    d = _rpc("tools/list", {}, timeout=30) or {}
     return d.get("tools", [])
 
 def _call_tool(name, message, schema=None):

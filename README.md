@@ -86,7 +86,7 @@ Si tu portes ton casque, dis simplement "Jarvis" : il t'écoute, exécute, et r�
 - **interruption** : dis "Jarvis" pendant qu'il parle, il se coupe et t'écoute ;
 - **muet** : dis "chut", "muet" ou "silence", il baisse la voix jusqu'à ce que tu la réactives dans PARAMÈTRES.
 
-L'écoute du mot est 100 % locale (rien ne sort du PC avant le mot), elle se coupe dans PARAMÈTRES. Le premier lancement télécharge le petit modèle (~50 Mo).
+L'écoute est permanente et 100 % locale : dès que tu prononces une phrase qui contient "Jarvis", il la comprend et l'exécute (le modèle "hey Jarvis" sert de détecteur rapide en plus). Le micro du casque est choisi en priorité. Rien ne sort du PC avant qu'une voix soit détectée. L'écoute se coupe dans PARAMÈTRES. Le premier lancement télécharge le petit modèle (~50 Mo).
 
 ## Liaison Fo (Wajo)
 
