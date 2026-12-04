@@ -298,6 +298,9 @@ body.tabopen #tabview{display:block}
     <label>Clé API Groq</label>
     <input type="password" id="cfgKey" placeholder="gsk_..." autocomplete="off">
     <div class="hint" id="cfgKeyState">--</div>
+    <label>Fo (Wajo) : mémoire longue, gros dossiers, achats</label>
+    <button class="save" onclick="foConnect()">CONNECTER FO</button>
+    <div class="hint" id="foState">--</div>
     <label>Token du bot Telegram (pour parler à JARVIS de partout)</label>
     <input type="password" id="cfgTg" placeholder="123456789:ABCdef..." autocomplete="off">
     <div class="hint" id="cfgTgState">--</div>
@@ -446,6 +449,9 @@ async function send(){
 }
 $("input").addEventListener("keydown",e=>{if(e.key==="Enter")send()});
 /* ---------- VOIX ---------- */
+function foConnect(){$("foState").textContent="Ouverture du navigateur...";fetch("/api/fo_connect",{method:"POST"}).then(r=>r.json()).then(j=>{$("foState").textContent=j.msg||"Regarde ton navigateur"});setTimeout(foStatus,4000)}
+function foStatus(){fetch("/api/fo_status").then(r=>r.json()).then(j=>{$("foState").textContent=j.text||"--"}).catch(()=>{})}
+foStatus();
 function toggleVoice(){voiceOn=!voiceOn;$("voiceTgl").textContent="VOIX : "+(voiceOn?"ON":"OFF");$("voiceTgl").className="tgl"+(voiceOn?" on":"");if(!voiceOn)stopSpeak();try{fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tts:voiceOn})})}catch(e){}}
 function speak(t){if(!voiceOn||!("speechSynthesis" in window)||!t)return;
   const u=new SpeechSynthesisUtterance(t.slice(0,400));u.lang="fr-FR";u.rate=1.05;

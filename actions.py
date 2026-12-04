@@ -388,3 +388,9 @@ def recall_shortcuts(query=""):
     if query:
         items = [i for i in items if query.lower() in i[0].lower() or query.lower() in i[1].lower()]
     return "\n".join(f"{k} = {keys}" + (f" ({ctx})" if ctx else "") for k, keys, ctx in items) or "Rien trouvé."
+
+def fo(message):
+    """Demande a Fo, l'assistante Wajo de Carl : sa memoire longue, ses recherches,
+    ses achats, son suivi sur plusieurs jours. Pour les gros dossiers."""
+    import fo_bridge
+    return fo_bridge.fo_chat(message)

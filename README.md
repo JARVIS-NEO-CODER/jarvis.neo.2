@@ -87,3 +87,11 @@ Si tu portes ton casque, dis simplement "Jarvis" : il t'écoute, exécute, et r�
 - **muet** : dis "chut", "muet" ou "silence", il baisse la voix jusqu'à ce que tu la réactives dans PARAMÈTRES.
 
 L'écoute du mot est 100 % locale (rien ne sort du PC avant le mot), elle se coupe dans PARAMÈTRES. Le premier lancement télécharge le petit modèle (~50 Mo).
+
+## Liaison Fo (Wajo)
+
+JARVIS peut déléguer les gros dossiers à Fo, l'assistante de Wajo : sa mémoire longue de toutes
+les conversations de Carl, ses recherches approfondies, ses achats et son suivi sur plusieurs jours.
+- PARAMÈTRES -> CONNECTER FO : le navigateur s'ouvre, appuie sur Autoriser (OAuth, jetons stockés dans config.json sur ce PC).
+- Ensuite, à la voix ou à l'écrit : "Jarvis, demande à Fo de..." et JARVIS transmet le dossier à Fo, puis lit sa réponse.
+- Jarvis reste la partie rapide locale (ouvrir des apps, volume, écran). Fo prend le long terme.
