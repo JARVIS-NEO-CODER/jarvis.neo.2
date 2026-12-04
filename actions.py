@@ -394,3 +394,47 @@ def fo(message):
     ses achats, son suivi sur plusieurs jours. Pour les gros dossiers."""
     import fo_bridge
     return fo_bridge.fo_chat(message)
+
+def lumiere(action="on", valeur=None, nom=None):
+    """Pilote une ampoule Wi-Fi Tuya en local : on / off / brightness (1-100) / couleur (ex 'red' ou 'bleu').
+    Necessite une ampoule configuree dans config.json sous "lights" (assistant tinytuya, une seule fois)."""
+    try:
+        cfg = json.load(open(CONFIG_PATH, encoding="utf-8"))
+    except Exception:
+        cfg = {}
+    lights = cfg.get("lights") or []
+    if not lights:
+        return ("Pas d'ampoule configuree. Achete une ampoule Wi-Fi Tuya (~10 euros), installe-la avec l'app Tuya/Smart Life, "
+                "puis lance 'python -m tinytuya wizard' une fois : il ecrit les ampoules dans config.json (lumiere : "Jarvis, allume la lumiere").")
+    try:
+        import tinytuya
+    except Exception:
+        return "Il manque la librairie : lance install.bat (elle ajoute tinytuya)."
+    if nom:
+        lights = [l for l in lights if nom.lower() in str(l.get("name", "")).lower()] or lights
+    out = []
+    for l in lights:
+        try:
+            d = tinytuya.BulbDevice(l["id"], l.get("ip"), l.get("key"))
+            d.set_version(3.3)
+            if action == "on":
+                d.turn_on(); out.append(l.get("name", "ampoule") + " allumee")
+            elif action == "off":
+                d.turn_off(); out.append(l.get("name", "ampoule") + " eteinte")
+            elif action in ("brightness", "luminosite"):
+                v = max(10, min(100, int(valeur or 80)))
+                d.set_brightness_percentage(v); out.append(l.get("name", "ampoule") + " a " + str(v) + " %")
+            elif action in ("colour", "couleur"):
+                m = {"rouge": (255, 0, 0), "red": (255, 0, 0), "bleu": (0, 0, 255), "blue": (0, 0, 255),
+                     "vert": (0, 255, 0), "green": (0, 255, 0), "violet": (128, 0, 255), "orange": (255, 128, 0),
+                     "blanc": (255, 255, 255), "white": (255, 255, 255)}
+                c = m.get((valeur or "blanc").lower())
+                if c:
+                    d.set_colour(*c); out.append(l.get("name", "ampoule") + " en " + (valeur or "blanc"))
+                else:
+                    d.set_white(); out.append(l.get("name", "ampoule") + " en blanc")
+            else:
+                d.turn_on(); out.append(l.get("name", "ampoule") + " allumee")
+        except Exception as e:
+            out.append(str(l.get("name", "ampoule")) + " : " + str(e)[:80])
+    return "; ".join(out) or "Aucune ampoule joignable."
