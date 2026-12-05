@@ -186,6 +186,14 @@ async def state():
     return {"pc": actions.system_info(), "tasks": actions.list_tasks(),
             "memory": actions.recall(), "mode": _config().get("initiative_mode", "suggest")}
 
+@app.post("/api/speak")
+async def api_speak(body: dict):
+    text = (body.get("text") or "").strip()
+    if not text:
+        return {"ok": False}
+    threading.Thread(target=speak, args=(text,), daemon=True).start()
+    return {"ok": True}
+
 @app.get("/api/config")
 async def get_config():
     cfg = _config()
@@ -198,7 +206,7 @@ async def get_config():
             "model": cfg.get("model", "llama-3.3-70b-versatile"),
             "wake_word": cfg.get("wake_word", True),
             "tts": cfg.get("tts", True), "conversation_mode": cfg.get("conversation_mode", True),
-            "brain": cfg.get("brain", "groq"),
+            "brain": cfg.get("brain", "groq"), "user_name": cfg.get("user_name", ""),
             "tg_set": bool(t), "tg_masked": tm}
 
 @app.post("/api/config")
@@ -222,6 +230,9 @@ async def set_config(body: dict):
         cfg["conversation_mode"] = bool(body["conversation_mode"])
     if "brain" in body:
         cfg["brain"] = body["brain"] if body["brain"] in ("groq", "fo") else "groq"
+    un = (body.get("user_name") or "").strip()
+    if un:
+        cfg["user_name"] = un[:30]
     with open(os.path.join(BASE, "config.json"), "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
     return {"ok": True, "groq_key_set": bool(cfg.get("groq_api_key"))}

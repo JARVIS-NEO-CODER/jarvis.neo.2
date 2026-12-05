@@ -166,6 +166,19 @@ body.tabopen #tabview{display:block}
 #boot .pct{margin-top:16px;color:#fff;font-size:24px;letter-spacing:.25em;text-shadow:0 0 12px var(--glow)}
 #boot .skip{margin-top:16px;color:var(--muted);font-size:9.5px;letter-spacing:.25em;cursor:pointer}
 @media(max-width:1050px){main{grid-template-columns:1fr;overflow-y:auto}.col.side{display:none}#plan{min-height:280px}}
+
+/* ===== BONJOUR ===== */
+#askname{position:fixed;inset:0;z-index:210;background:rgba(2,8,16,.88);display:flex;align-items:center;justify-content:center;font-family:Consolas,monospace}
+#askname .askbox{text-align:center;color:var(--cyan)}
+#askname .tt{font-size:15px;letter-spacing:.2em;color:#fff;text-shadow:0 0 12px var(--glow)}
+#askname .ss{margin:10px 0 18px;font-size:11.5px;letter-spacing:.12em;color:#8ab}
+#askname input{background:transparent;border:1px solid rgba(79,216,255,.5);color:#fff;padding:10px 14px;font-family:inherit;font-size:15px;text-align:center;width:230px;outline:none;border-radius:6px}
+#askname input:focus{border-color:var(--cyan);box-shadow:0 0 12px rgba(79,216,255,.35)}
+#askname button{display:block;margin:14px auto 0;background:rgba(79,216,255,.12);border:1px solid var(--cyan);color:var(--cyan);font-family:inherit;font-size:11px;letter-spacing:.25em;padding:9px 22px;cursor:pointer;border-radius:6px}
+#hello{position:fixed;inset:0;z-index:201;display:flex;align-items:center;justify-content:center;pointer-events:none;transition:opacity 1.2s}
+#hello .helloin{font-family:Consolas,monospace;color:#fff;font-size:34px;letter-spacing:.3em;text-shadow:0 0 18px var(--glow),0 0 44px var(--cyan);animation:helloin .8s ease-out}
+#hello.bye{opacity:0}
+@keyframes helloin{from{opacity:0;letter-spacing:.6em}to{opacity:1;letter-spacing:.3em}}
 </style>
 </head>
 <body>
@@ -351,7 +364,34 @@ let ws=null,voiceOn=true,mode="--",mic=null,listening=false,lastConfirm=null,con
 const BOOT=["Initialisation du noyau J.A.R.V.I.S NEO 2...","Chargement des 36 modules d'action...","Connexion au serveur local...","Calibration des capteurs système...","Plan technique affiché. Interface prête."];
 let bi=0,prog=0;
 function bootType(){if(bi>=BOOT.length)return;$("boottxt").textContent+=BOOT[bi]+"\n";bi++;setTimeout(bootType,480)}
-function bootDone(){$("boot").style.display="none";const m=document.getElementById("mb");if(m)m.classList.add("on")}
+function bootDone(){$("boot").style.display="none";const m=document.getElementById("mb");if(m)m.classList.add("on")} ;greet()
+let greeted=false;
+async function greet(){
+  if(greeted)return;greeted=true;
+  let nm="";
+  try{const j=await (await fetch("/api/config")).json();nm=(j.user_name||"").trim()}catch(e){}
+  if(!nm){showAskName();return}
+  sayHello(nm);
+}
+function showAskName(){
+  const d=document.createElement("div");d.id="askname";
+  d.innerHTML='<div class="askbox"><div class="tt">J.A.R.V.I.S NEO 2 EN LIGNE</div><div class="ss">Comment dois-je vous appeler, Monsieur ?</div><input id="asknameIn" maxlength="30" placeholder="Votre pr&eacute;nom..." autocomplete="off"><button id="asknameBtn">VALIDER</button></div>';
+  document.body.appendChild(d);
+  const go=async()=>{const v=$("asknameIn").value.trim();if(!v)return;
+    try{await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({user_name:v})})}catch(e){}
+    d.remove();sayHello(v)};
+  $("asknameBtn").onclick=go;
+  $("asknameIn").addEventListener("keydown",e=>{if(e.key==="Enter")go()});
+  setTimeout(()=>$("asknameIn").focus(),250);
+}
+function sayHello(nm){
+  const d=document.createElement("div");d.id="hello";
+  const s=document.createElement("div");s.className="helloin";s.textContent="Bonjour "+nm;
+  d.appendChild(s);document.body.appendChild(d);
+  setTimeout(()=>d.classList.add("bye"),3800);
+  setTimeout(()=>d.remove(),5300);
+  try{fetch("/api/speak",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:"Bonjour "+nm})})}catch(e){}
+}
 const bootTimer=setInterval(()=>{prog=Math.min(100,prog+3);$("bootpct").textContent=prog+"%";
   if(prog>=100){clearInterval(bootTimer);setTimeout(bootDone,350)}},90);
 setTimeout(bootType,300);
