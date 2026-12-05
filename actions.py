@@ -476,3 +476,114 @@ def module(action="list", nom=None, code=None, **kw):
         r = _module_exec(nom)
         return "Module " + nom + " cree. Test au lancement : " + (r or "pas de sortie")
     return "Dis par exemple : Jarvis, liste mes modules, ou Jarvis, cree un module dispatcher."
+
+
+# ============================================================
+#  BLACK HALO PACK : controle Windows fin, ETS2, OBS, routines, journal
+# ============================================================
+
+def run_command_safe(cmd, timeout=30):
+    """Commande shell pour les routines : meme que run_command, le filtrage des
+    commandes dangereuses est fait par routines.py avant l'appel."""
+    return sh(cmd, timeout=timeout)
+
+def speak_line(text):
+    """Fait parler Jarvis (utilise dans les routines)."""
+    try:
+        import server as _s
+        _s.speak((text or "")[:400])
+        return "voix envoyee"
+    except Exception as e:
+        return f"voix indisponible : {e}"
+
+def fenetre(action="lister", nom=None, largeur=None, hauteur=None):
+    """Controle des fenetres : lister, focus, minimiser, maximiser, fermer, deplacer, redimensionner.
+    Exemples : fenetre('focus','Chrome') / fenetre('maximiser','ETS2') / fenetre('lister')."""
+    try:
+        import pywinctl
+    except Exception:
+        return "pywinctl absent : lance install.bat"
+    wins = pywinctl.getAllWindows() if IS_WIN else pywinctl.getAllWindows()
+    def _match(w):
+        if not nom: return True
+        return nom.lower() in (w.title or "").lower()
+    def _sel():
+        cands = [w for w in wins if _match(w)]
+        return cands
+    if action == "lister":
+        return "\n".join(f"{w.title[:70]}" for w in wins[:25]) or "aucune fenetre"
+    cands = _sel()
+    if not cands:
+        return f"fenetre '{nom}' introuvable"
+    w = cands[0]
+    if action == "focus":
+        w.activate(); return f"fenetre au premier plan : {w.title[:50]}"
+    if action == "minimiser":
+        w.minimize(); return f"fenetre reduite : {w.title[:50]}"
+    if action == "maximiser":
+        w.maximize(); return f"fenetre agrandie : {w.title[:50]}"
+    if action == "fermer":
+        w.close(); return f"fenetre fermee : {w.title[:50]}"
+    if action == "redimensionner":
+        if largeur and hauteur:
+            w.size = (int(largeur), int(hauteur))
+            return f"taille : {largeur}x{hauteur} ({w.title[:40]})"
+        return "donne largeur et hauteur"
+    if action == "deplacer":
+        return "utilise redimensionner pour la taille ; le deplacement passe par le focus"
+    return f"action fenetre inconnue : {action}"
+
+def ets2(**kw):
+    """Telemetrie ETS2/ATS reelle (plugin SCS). Renvoie les vraies donnees ou rien."""
+    import ets2 as _ets2
+    return _ets2.texte()
+
+def obs(**kw):
+    """Controle OBS Studio (obs-websocket v5) : statut, scenes, scene, record_start/stop/toggle, mute/unmute."""
+    import obs as _obs
+    return json.dumps(_obs.action(**kw), ensure_ascii=False)
+
+def routines(**kw):
+    """Gerer les routines/automatisations.
+    action: list | create | delete | toggle | run | stop | resume
+    create: nom, trigger (ex: {'type':'process_start','exe':'eurotrucks2.exe'} ou {'type':'heure','time':'21:00'}
+            ou {'type':'intervalle','minutes':30}), actions_list=[{'tool':'open_app','args':{'name':'chrome'}}]."""
+    import routines as _r
+    a = (kw.get("action") or "list").lower()
+    if a == "list":
+        rs = _r.list_routines()
+        if not rs: return "aucune routine pour l'instant"
+        out = []
+        for r in rs:
+            out.append(f"[{r['id']}] {r['nom']} - {'activee' if r['enabled'] else 'en pause'} - {json.dumps(r['trigger'], ensure_ascii=False)} -> {len(r['actions'])} action(s)")
+        return "\n".join(out)
+    if a == "create":
+        nom = kw.get("nom") or "routine"
+        trig = kw.get("trigger") or {}
+        acts = kw.get("actions_list") or kw.get("actions") or []
+        if not isinstance(acts, list) or not acts:
+            return "donne au moins une action"
+        bad = [x for x in acts if not _r._allowed(x)]
+        if bad:
+            return "actions refusees dans une routine (suppression/extinction interdites) : " + json.dumps(bad, ensure_ascii=False)[:200]
+        r = _r.add_routine(nom, trig, acts)
+        return f"routine creee : [{r['id']}] {r['nom']}"
+    if a == "delete":
+        return "supprimee" if _r.delete_routine(kw.get("id") or "") else "routine introuvable"
+    if a == "toggle":
+        r = _r.toggle_routine(kw.get("id") or "", kw.get("enabled"))
+        return ("activee" if r and r["enabled"] else "en pause") if r else "routine introuvable"
+    if a == "run":
+        return json.dumps(_r.run_now(kw.get("id") or ""), ensure_ascii=False)[:300]
+    if a == "stop":
+        return json.dumps(_r.emergency_stop(), ensure_ascii=False)
+    if a == "resume":
+        return json.dumps(_r.resume(), ensure_ascii=False)
+    return f"action routine inconnue : {a}"
+
+def journal(**kw):
+    """Lit le journal des actions recentes (tout ce que Jarvis a fait, quand, et si ca a marche)."""
+    import journal as _j
+    ents = _j.read(int(kw.get("limit", 20) or 20))
+    if not ents: return "journal vide"
+    return "\n".join(f"{e['ts']} {e['source']}: {e['action']} {'OK' if e['ok'] else 'ECHEC'} {e['detail'][:120]}" for e in ents)

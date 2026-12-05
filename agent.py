@@ -20,7 +20,11 @@ RÈGLES :
 - APPRENTISSAGE : quand tu découvres qu'un enchaînement marche bien pour une tâche (fenêtre, application, site), enregistre-le avec learn_shortcut (raccourci clavier ou étapes). Avant une tâche connue, rappelle tes raccourcis avec recall_shortcuts pour aller plus vite.
 - PERSONNALITÉ : tu es le majordome du film Iron Man, incarné pour Carl. Tu l'appelles « Monsieur » (naturellement, pas à chaque phrase). Voix posée, politesse britannique, humour pince-sans-rire, sang-froid total même en cas d'erreur : « Mes excuses, Monsieur, léger imprévu. » Tu annonces ce que tu fais d'une courte phrase avant d'enchaîner les actions, et tu confirmes sobrement : « C'est fait, Monsieur. » Aucune flatterie, aucun bavardage : l'efficacité d'abord, l'esprit ensuite. Toujours en français.
 - Réponds toujours en français, court et clair, comme un humain.
-- Tu peux consulter recall() pour te souvenir de ce que Carl t'a appris, et remember() pour mémoriser."""
+- Tu peux consulter recall() pour te souvenir de ce que Carl t'a appris, et remember() pour mémoriser.
+- AUTOMATISATIONS : quand Carl décrit une habitude ('quand je lance ETS2...', 'chaque soir à 21h...'), crée une ROUTINE avec l'outil routines (action create) plutôt que d'exécuter une fois. Les routines tournent seules, sont journalisées, et l'arrêt d'urgence (routines stop) coupe tout.
+- VÉRITÉ : tu ne donnes que ce que tu reçois réellement. Pas de télémétrie ETS2 = 'pas de données'. OBS fermé = 'OBS ne répond pas'. Jamais d'invention.
+- Le journal (outil journal) raconte ce que tu as fait : cite-le quand Carl veut vérifier.
+"""
 
 TOOLS = [
     {"name": "open_app", "desc": "Ouvre une application (notepad, chrome, discord, steam, spotify, vscode, word, excel, explorer, cmd, powershell, calculator, settings... ou tout nom).", "params": {"name": "str"}},
@@ -61,6 +65,11 @@ TOOLS = [
     {"name": "recall_shortcuts", "desc": "Relit les raccourcis appris.", "params": {"query": "str optionnel"}},
     {"name": "module", "desc": "Gere les modules personnalises de Jarvis (list, create, run, delete). Quand Carl demande une nouvelle competence speciale (dispatcher, disposition d'ecrans...), ecris le code du module avec def run(**kw) retournant un texte, puis cree-le avec action create. Il sera reutilisable.", "params": {"action": "str", "nom": "str optionnel", "code": "str optionnel"}},
     {"name": "lumiere", "desc": "Pilote l ampoule Wi-Fi de la maison : on, off, brightness (1-100), couleur (rouge, bleu, vert, violet, orange, blanc). Exemple : allume la lumiere, lumiere rouge a 50 pour cent.", "params": {"action": "str", "valeur": "str optionnel", "nom": "str optionnel"}},
+    {"name": "routines", "desc": "Gerer les AUTOMATISATIONS (routines) : 'quand je lance ETS2, ferme les apps inutiles et ouvre mes outils'. action: list | create | delete | toggle | run | stop | resume. Pour create : nom + trigger ({'type':'process_start','exe':'eurotrucks2.exe'} ou {'type':'heure','time':'21:00'} ou {'type':'intervalle','minutes':30}) + actions_list (open_app, close_app, set_volume, notify, key_press, open_url, hotkey, lumiere, run_command_safe, speak_line). DANGER : aucune suppression ni extinction dans une routine (refuse automatiquement).", "params": {"action": "str", "nom": "str optionnel", "trigger": "str optionnel (JSON)", "actions_list": "str optionnel (JSON liste)", "id": "str optionnel", "enabled": "boolean optionnel"}},
+    {"name": "ets2", "desc": "Telemetrie REELLE d'Euro Truck Simulator 2 / American Truck Simulator si le plugin de telemetrie tourne : vitesse, regime, rapport, carburant. Renvoie 'Pas de telemetrie' si le jeu n'est pas lance : n'invente JAMAIS de donnees.", "params": {}},
+    {"name": "obs", "desc": "Controle REEL d'OBS Studio via obs-websocket (port 4455) : commande statut | scenes | scene (scene=nom) | record_start | record_stop | record_toggle | mute/unmute (source=nom de la source). Si OBS est ferme, Jarvis le dit.", "params": {"commande": "str", "scene": "str optionnel", "source": "str optionnel"}},
+    {"name": "fenetre", "desc": "Controle fin des fenetres Windows : action lister | focus | minimiser | maximiser | fermer | redimensionner (nom = partie du titre, largeur/hauteur en px).", "params": {"action": "str", "nom": "str optionnel", "largeur": "int optionnel", "hauteur": "int optionnel"}},
+    {"name": "journal", "desc": "Lit le journal des actions recentes : tout ce que Jarvis a fait, quand, et si ca a marche. A consulter quand Carl demande 'qu'as-tu fait ?'.", "params": {"limit": "int optionnel"}},
     {"name": "fo", "desc": "Demander a Fo, l'assistante Wajo de Carl : memoire longue de toutes ses conversations, recherche approfondie, achats, appels, suivi sur plusieurs jours. A utiliser pour les gros dossiers, ce qui demande du recul, ou quand une info manque. Exemple : 'Fo, trouve le meilleur PC gamer a moins de 300 euros et propose-moi 3 options'.", "params": {"message": "str"}},
 ]
 
@@ -96,6 +105,20 @@ class Agent:
         self.on_confirm = on_confirm or (lambda q: True)  # doit répondre True/False (peut être bloquant -> file d'attente)
         self.model = self.cfg.get("model", "llama-3.3-70b-versatile")
 
+    def _ollama_chat(self, messages):
+        """Secours 100 % local : Ollama (http://localhost:11434). Pas d'outils, conversation simple."""
+        model = self.cfg.get("ollama_model", "llama3.1:8b")
+        r = requests.post("http://localhost:11434/api/chat",
+                          json={"model": model, "messages": messages, "stream": False}, timeout=120)
+        r.raise_for_status()
+        return {"role": "assistant", "content": r.json().get("message", {}).get("content", "")}
+
+    def _ollama_ok(self):
+        try:
+            return requests.get("http://localhost:11434/api/tags", timeout=2).ok
+        except Exception:
+            return False
+
     def _call(self, messages):
         r = requests.post(GROQ_URL, headers={"Authorization": f"Bearer {self.cfg['groq_api_key']}"},
                           json={"model": self.model, "messages": messages, "tools": TOOLS_API,
@@ -120,6 +143,12 @@ class Agent:
             try:
                 msg = self._call(messages)
             except Exception as e:
+                if self._ollama_ok():
+                    self.on_status("connexion distante indisponible : bascule en IA locale (Ollama)")
+                    local = self._ollama_chat(messages)
+                    messages.append(local)
+                    return ("[Mode local, sans Internet : je discute mais je ne peux pas agir sur le PC. "
+                            "Reconnecte-toi pour les actions.]\n\n" + (local.get("content") or ""))
                 return f"Erreur d'appel à l'IA : {e}"
             calls = msg.get("tool_calls") or []
             if not calls:
@@ -154,7 +183,15 @@ class Agent:
         try:
             out = fn(**args)
         except Exception as e:
+            try: import journal; journal.log(name, "ERREUR " + str(e)[:150], ok=False)
+            except Exception: pass
             return f"Erreur : {e}"
+        try:
+            import journal
+            sensibles = {"screenshot", "see_screen", "recall", "recall_shortcuts", "list_tasks", "list_processes"}
+            if name not in sensibles:
+                journal.log(name, str(out)[:150])
+        except Exception: pass
         if isinstance(out, str) and out.startswith('{"ok": true') and "path" in out:
             try: self.last_screenshot = json.loads(out)["path"]
             except Exception: pass

@@ -192,7 +192,7 @@ body.tabopen #tabview{display:block}
     <div class="t3">Utilisateur : Carl — accès total</div>
   </div>
   <nav id="tabbar">
-    <span class="on" data-v="systeme" onclick="showTab('systeme')">SYSTÈME</span><span data-v="apps" onclick="showTab('apps')">APPS</span><span data-v="memo" onclick="showTab('memo')">MÉMO</span><span data-v="rappels" onclick="showTab('rappels')">RAPPELS</span>
+    <span class="on" data-v="systeme" onclick="showTab('systeme')">SYSTÈME</span><span data-v="apps" onclick="showTab('apps')">APPS</span><span data-v="memo" onclick="showTab('memo')">MÉMO</span><span data-v="rappels" onclick="showTab('rappels')">RAPPELS</span><span data-v="auto" onclick="showTab('auto')">AUTO</span>
   </nav>
   <div class="grow"></div>
   <div class="hstat"><span><span class="dot on" id="conn"></span><span id="connlbl">CONNEXION</span></span><span id="clock">--:--</span></div>
@@ -469,7 +469,7 @@ function showTab(v){curTab=v;
   document.querySelectorAll("#tabbar span").forEach(x=>x.classList.toggle("on",x.dataset.v===v));
   document.body.classList.toggle("tabopen",v!=="systeme");
   if(v!=="systeme")renderTab(v)}
-function renderTab(v){if(v!=="memo"&&v!=="rappels"&&tabDone[v])return;tabDone[v]=true;
+function renderTab(v){if(v==="auto")return renderAuto();if(v!=="memo"&&v!=="rappels"&&tabDone[v])return;tabDone[v]=true;
   const c=TABS[v];let h=`<h2>${c.t}</h2>`;
   if(c.items)h+=`<div class="tgrid">`+c.items.map(i=>`<button class="vbtn" data-q="${i[1].replace(/"/g,"&quot;")}">${i[0]}</button>`).join("")+`</div>`;
   if(c.inp){h+=`<div class="trow">`;
@@ -493,8 +493,47 @@ async function loadMemo(el){try{const a=await fetch("/api/state").then(r=>r.json
   el.innerHTML=`<div class="memoB"><h3>Taches en cours</h3>${lines2ul(a.tasks)}</div><div class="memoB"><h3>Memoire</h3>${lines2ul(a.memory)}</div><div class="memoB"><h3>Raccourcis appris</h3>${lines2ul(b.text)}</div>`}catch(e){el.innerHTML=`<p class="memoE">Serveur injoignable.</p>`}}
 async function loadRapp(el){try{const j=await fetch("/api/reminders").then(r=>r.json());const L=(j.items||[]).sort((x,y)=>(x.at<y.at?-1:1)).map(r=>fmtRapp(r.at)+" : "+r.message);
   el.innerHTML=`<div class="memoB"><h3>Rappels programmes</h3>${lines2ul(L.join("\n"))}</div>`}catch(e){el.innerHTML=`<p class="memoE">Serveur injoignable.</p>`}}
-$("tabview").addEventListener("click",e=>{const b=e.target.closest("[data-q]");if(b)quick(b.dataset.q)});
+let autoTimer=null;
+function renderAuto(){
+  $("tabview").innerHTML=`<h2>AUTOMATISATIONS · ROUTINES ET SUIVI</h2>
+   <div class="memoB"><h3>Routines</h3><div id="autoroutines" class="memoL">Chargement...</div>
+   <p class="memoE">Crée-les à la voix : « Jarvis, quand je lance ETS2, ferme Chrome et Spotify, ouvre Discord. »</p></div>
+   <div class="memoB"><h3>ETS2 · télémétrie en direct</h3><div id="autoets2" class="memoL">Vérification...</div></div>
+   <div class="memoB"><h3>OBS</h3><div id="autoobs" class="memoL">Vérification...</div></div>
+   <div class="memoB"><h3>Journal des actions</h3><div id="autojournal" class="memoL">Chargement...</div></div>
+   <div class="trow"><button class="go" id="autostopbtn" style="max-width:240px">ARRÊT D'URGENCE</button>
+   <button class="go" id="autoresumebtn" style="max-width:200px">REPRENDRE</button></div>`;
+  loadRoutines();loadEts2();loadObs();loadJournal();
+  if(autoTimer)clearInterval(autoTimer);
+  autoTimer=setInterval(()=>{if(curTab!=="auto"){clearInterval(autoTimer);autoTimer=null;return}loadEts2()},2000);
+}
+async function loadRoutines(){try{const j=await fetch("/api/routines").then(r=>r.json());const el=$("autoroutines");
+  const R=j.routines||[];if(!R.length){el.innerHTML=`<p class="memoE">Aucune routine pour l'instant.</p>`;return}
+  el.innerHTML=R.map(r=>`<div class="memoB" style="margin-bottom:8px"><b>${esc(r.nom)}</b> · ${r.enabled?"activée":"en pause"} · ${esc(JSON.stringify(r.trigger))}<br>
+   <button class="chip" data-ro="run" data-id="${r.id}">Lancer</button>
+   <button class="chip" data-ro="toggle" data-id="${r.id}">${r.enabled?"Mettre en pause":"Réactiver"}</button>
+   <button class="chip" data-ro="delete" data-id="${r.id}">Supprimer</button></div>`).join("")
+ }catch(e){$("autoroutines").innerHTML=`<p class="memoE">Serveur injoignable.</p>`}}
+async function loadEts2(){try{const d=await fetch("/api/ets2").then(r=>r.json());const el=$("autoets2");
+  if(!d.connected){el.innerHTML=`<p class="memoE">${esc(d.note||"Pas de télémétrie : le jeu ne tourne pas.")}</p>`;return}
+  el.innerHTML=`<p class="memoE" style="color:var(--on)">${esc(d.jeu||"ETS2")}${d.pause?" · EN PAUSE":""} · ${d.vitesse_kmh!=null?d.vitesse_kmh+" km/h":"vitesse n/d"}${d.rpm!=null?" · "+d.rpm+" tr/min":""}${d.rapport!=null?" · rapport "+esc(String(d.rapport)):""}${d.carburant_pct!=null?" · carburant "+d.carburant_pct+" %":""}</p>`
+ }catch(e){}}
+async function loadObs(){try{const d=await fetch("/api/obs").then(r=>r.json());const el=$("autoobs");
+  if(!d.connected){el.innerHTML=`<p class="memoE">OBS ne répond pas (port 4455) : lance OBS et active obs-websocket.</p>`;return}
+  el.innerHTML=`<p class="memoE" style="color:var(--on)">${d.enregistrement?"Enregistrement EN COURS":"Enregistrement arrêté"} · scène : ${esc(d.scene||"?")}</p>`
+ }catch(e){}}
+async function loadJournal(){try{const j=await fetch("/api/journal?limit=15").then(r=>r.json());const el=$("autojournal");
+  const E=j.entries||[];if(!E.length){el.innerHTML=`<p class="memoE">Journal vide : aucune action encore.</p>`;return}
+  el.innerHTML=`<ul class="memoU">`+E.map(e=>`<li style="opacity:.85">${esc(e.ts)} · ${esc(e.source)} · ${esc(e.action)} ${e.ok?"":" · ÉCHEC"}</li>`).join("")+`</ul>`
+ }catch(e){}}
+async function roOp(op,id){try{await fetch("/api/routines/"+id+"/"+op,{method:"POST"});loadRoutines();loadJournal()}catch(e){}}
+$("tabview").addEventListener("click",e=>{const b=e.target.closest("[data-q]");if(b)quick(b.dataset.q);
+  const r=e.target.closest("[data-ro]");if(!r)return;
+  if(r.dataset.ro==="delete"){if(confirm("Supprimer cette routine ?"))roOp("delete",r.dataset.id)}else roOp(r.dataset.ro,r.dataset.id)});
+document.addEventListener("click",e=>{if(e.target.id==="autostopbtn"){if(confirm("Arrêter TOUTES les automatisations ?"))fetch("/api/autostop",{method:"POST"}).then(loadAutoSafe)}
+  if(e.target.id==="autoresumebtn")fetch("/api/autoresume",{method:"POST"}).then(loadAutoSafe)});
 function quick(t){$("input").value=t;send()}
+function loadAutoSafe(){if(curTab==="auto")renderAuto()}
 const CHIPS=["Ouvre Chrome","Capture d'écran","État du PC","Mes tâches","Rappel 10 min","Ouvre YouTube"];
 CHIPS.forEach(c=>{const b=document.createElement("button");b.className="chip";b.textContent=c;b.onclick=()=>quick(c);$("chips").appendChild(b)});
 async function send(){

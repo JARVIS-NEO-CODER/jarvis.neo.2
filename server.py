@@ -7,6 +7,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 from agent import Agent, _config, actions
+import journal as journal_mod
+import routines as routines_mod
+import ets2 as ets2_mod
+import obs as obs_mod
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 
@@ -15,6 +19,7 @@ from contextlib import asynccontextmanager
 async def lifespan(app):
     if os.environ.get("JARVIS_NO_BROWSER") != "1":
         threading.Timer(1.5, lambda: _open_ui()).start()
+    routines_mod.start_poller(5)
     yield
 
 def _open_ui():
@@ -250,6 +255,56 @@ async def set_mode(mode: str):
     with open(os.path.join(BASE, "config.json"), "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
     return {"mode": mode}
+
+
+# ============================================================
+#  BLACK HALO PACK : routines, journal, ETS2, OBS, arret d'urgence
+# ============================================================
+
+@app.get("/api/routines")
+async def api_routines():
+    return {"routines": routines_mod.list_routines()}
+
+@app.post("/api/routines/add")
+async def api_routines_add(body: dict = {}):
+    try:
+        r = routines_mod.add_routine(body.get("nom", "routine"), body.get("trigger", {}),
+                                     body.get("actions", []), bool(body.get("enabled", True)))
+        push({"type": "status", "text": "routine creee : " + r["nom"]})
+        return {"ok": True, "routine": r}
+    except Exception as e:
+        return {"ok": False, "erreur": str(e)}
+
+@app.post("/api/routines/{rid}/{op}")
+async def api_routines_op(rid: str, op: str):
+    if op == "delete":
+        return {"ok": routines_mod.delete_routine(rid)}
+    if op == "toggle":
+        r = routines_mod.toggle_routine(rid, None)
+        return {"ok": bool(r), "enabled": bool(r and r.get("enabled"))}
+    if op == "run":
+        return routines_mod.run_now(rid)
+    return {"ok": False, "erreur": "operation inconnue"}
+
+@app.post("/api/autostop")
+async def api_autostop():
+    return routines_mod.emergency_stop()
+
+@app.post("/api/autoresume")
+async def api_autoresume():
+    return routines_mod.resume()
+
+@app.get("/api/journal")
+async def api_journal(limit: int = 50):
+    return {"entries": journal_mod.read(limit)}
+
+@app.get("/api/ets2")
+async def api_ets2():
+    return ets2_mod.get()
+
+@app.get("/api/obs")
+async def api_obs():
+    return obs_mod.statut()
 
 async def startup():
     def loop():
