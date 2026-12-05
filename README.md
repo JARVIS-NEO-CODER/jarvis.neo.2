@@ -127,3 +127,14 @@ Modules livres :
 Gestion : "Jarvis, liste mes modules", "Jarvis, supprime le module X".
 Les modules tournent en local sur ton PC : le code reste dans modules/, tu peux l'ouvrir et le corriger.
 Prochaine etape : Jarvis teste lui-meme un module en lancant le jeu et en verifiant le resultat avec sa vision.
+
+## App Android (APK)
+
+`apk/jarvis-neo-2.apk` : l'app mobile qui se connecte à Jarvis sur le PC.
+
+1. Copie l'APK sur ton téléphone et installe-le (autorise « sources inconnues » si demandé).
+2. Sur le PC : lance Jarvis. Clique PARAMÈTRES en haut : l'adresse de liaison s'affiche (ex : 192.168.1.42:8000).
+3. Sur le téléphone : ouvre l'app, tape l'adresse, SE CONNECTER. Le téléphone et le PC doivent être sur le même Wi-Fi.
+4. Windows peut bloquer la première connexion : quand Windows demande, autorise Python sur les réseaux privés (ou pare-feu > autoriser python.exe, entrant, réseaux privés).
+
+L'adresse est retenue : aux lancements suivants l'app ouvre Jarvis directement. Si Jarvis ne répond pas (PC éteint), l'app réaffiche l'écran de liaison.

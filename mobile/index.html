@@ -315,6 +315,7 @@ body.tabopen #tabview{display:block}
 <div id="settings" hidden onclick="if(event.target===this)closeSettings()">
   <div class="spanel">
     <h3>PARAMÈTRES</h3>
+    <p class="memoE" id="cfgLiaison"></p>
     <label>Clé API Groq</label>
     <input type="password" id="cfgKey" placeholder="gsk_..." autocomplete="off">
     <div class="hint" id="cfgKeyState">--</div>
@@ -639,7 +640,7 @@ async function toggleMode(){const nx=mode==="off"?"suggest":(mode==="suggest"?"a
   try{await fetch("/api/mode/"+nx,{method:"POST"});mode=nx;
   $("modeTgl").textContent="MODE : "+(nx==="off"?"OFF":nx.toUpperCase());
   $("modeTgl").className="tgl"+(nx!=="off"?" on":"");addMsg("sys","Mode initiatives : "+nx)}catch(e){}}
-async function openSettings(){$("settings").hidden=false;
+async function openSettings(){$("settings").hidden=false;$("cfgLiaison").textContent="Adresse de liaison pour l'application Android : "+location.host;
   try{const j=await (await fetch("/api/config")).json();
     $("cfgKeyState").textContent=j.groq_key_set?("Clé enregistrée : "+j.groq_masked):"Aucune clé enregistrée — colle-la ci-dessus";
     $("cfgMode").value=j.initiative_mode||"suggest";
