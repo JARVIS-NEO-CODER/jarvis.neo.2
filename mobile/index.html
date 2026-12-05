@@ -192,7 +192,7 @@ body.tabopen #tabview{display:block}
     <div class="t3">Utilisateur : Carl — accès total</div>
   </div>
   <nav id="tabbar">
-    <span class="on" data-v="systeme" onclick="showTab('systeme')">SYSTÈME</span><span data-v="apps" onclick="showTab('apps')">APPS</span><span data-v="ecran" onclick="showTab('ecran')">ÉCRAN</span><span data-v="fichiers" onclick="showTab('fichiers')">FICHIERS</span><span data-v="web" onclick="showTab('web')">WEB</span><span data-v="memo" onclick="showTab('memo')">MÉMO</span><span data-v="rappels" onclick="showTab('rappels')">RAPPELS</span>
+    <span class="on" data-v="systeme" onclick="showTab('systeme')">SYSTÈME</span><span data-v="apps" onclick="showTab('apps')">APPS</span><span data-v="memo" onclick="showTab('memo')">MÉMO</span><span data-v="rappels" onclick="showTab('rappels')">RAPPELS</span>
   </nav>
   <div class="grow"></div>
   <div class="hstat"><span><span class="dot on" id="conn"></span><span id="connlbl">CONNEXION</span></span><span id="clock">--:--</span></div>
@@ -460,13 +460,6 @@ const TABS={
    ["OUVRIR SPOTIFY","Ouvre Spotify"],["BLOC-NOTES","Ouvre le Bloc-notes"],["EXPLORATEUR","Ouvre l'explorateur de fichiers"],
    ["CALCULATRICE","Ouvre la Calculatrice"],["VS CODE","Ouvre Visual Studio Code"],["SON 50 %","Mets le son à 50 %"],
    ["FERME CHROME","Ferme Chrome"],["FERME TOUT","Ferme toutes les fenêtres"],["PROCESSUS","Montre les processus en cours"]]},
- ecran:{t:"ÉCRAN · CAPTURES ET VISION", items:[["CAPTURE D'ÉCRAN","Capture d'écran"],["VOIR L'ÉCRAN","Montre-moi l'écran"],
-   ["DÉCRIS L'ÉCRAN","Décris ce que tu vois à l'écran"],["LIS L'ÉCRAN","Lis le texte affiché à l'écran"]]},
- fichiers:{t:"FICHIERS", items:[["EXPLORATEUR","Ouvre l'explorateur de fichiers"],["TÉLÉCHARGEMENTS","Liste le dossier Téléchargements"],
-   ["DOCUMENTS","Liste le dossier Documents"],["PRESSE-PAPIERS","Affiche le presse-papiers"]],
-   inp:{ph:"Chercher un fichier...", pre:"Cherche le fichier ", go:"CHERCHER"}},
- web:{t:"WEB · RECHERCHE ET SITES", items:[["GMAIL","Ouvre gmail.com"],["GITHUB","Ouvre github.com"],["WIKIPÉDIA","Ouvre wikipedia.org"]],
-   inp:{ph:"Que dois-je chercher ?", pre:"Cherche sur le web ", go:"RECHERCHER"}},
  memo:{t:"MÉMOIRE · CE QU'IL RETIENT", items:[["TA MÉMOIRE","Montre ta mémoire"],["RACCOURCIS APPRIS","Montre tes raccourcis appris"]],
    inp:{ph:"Chose à retenir...", pre:"Retiens que ", go:"RETENIR"}},
  rappels:{t:"RAPPELS", inp:{ph:"Quoi te rappeler ?", pre:"", go:"PROGRAMMER", minutes:true}}
