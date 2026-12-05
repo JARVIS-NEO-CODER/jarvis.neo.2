@@ -469,8 +469,8 @@ def module(action="list", nom=None, code=None, **kw):
         return r if r is not None else "Module " + nom + " introuvable."
     if action == "create" and nom and code:
         nom = nom.replace(" ", "_").lower()
-        if not nom.isalnum():
-            return "Nom de module invalide (lettres et chiffres)."
+        if not nom.replace("_", "").isalnum():
+            return "Nom de module invalide (lettres, chiffres, tiret bas)."
         p = os.path.join(MODULES_DIR, nom + ".py")
         open(p, "w", encoding="utf-8").write(code)
         r = _module_exec(nom)
