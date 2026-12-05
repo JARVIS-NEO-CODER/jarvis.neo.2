@@ -6,3 +6,4 @@
 {"ts": "2026-12-05 09:06:14", "action": "veille", "detail": "conseil:mode", "source": "manuel", "ok": true}
 {"ts": "2026-12-05 09:09:56", "action": "manuel", "detail": "mode_jeu", "source": "manuel", "ok": true}
 {"ts": "2026-12-05 09:09:57", "action": "mode:auto", "detail": "mode_normal", "source": "manuel", "ok": true}
+{"ts": "2026-12-05 09:13:41", "action": "manuel", "detail": "mode_travail", "source": "manuel", "ok": true}

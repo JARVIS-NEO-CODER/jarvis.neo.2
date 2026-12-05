@@ -3,7 +3,7 @@
 import asyncio, json, os, shutil, subprocess, threading, time
 import requests
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 from agent import Agent, _config, actions
@@ -19,6 +19,8 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 from contextlib import asynccontextmanager
 @asynccontextmanager
 async def lifespan(app):
+    global _main_loop
+    _main_loop = asyncio.get_running_loop()
     if os.environ.get("JARVIS_NO_BROWSER") != "1":
         threading.Timer(1.5, lambda: _open_ui()).start()
     routines_mod.start_poller(5)
@@ -43,11 +45,19 @@ app = FastAPI(lifespan=lifespan)
 clients = set()          # websockets connectés
 lock = threading.Lock()  # un agent à la fois
 
+_main_loop = None
+
 def push(event):
-    data = json.dumps(event, ensure_ascii=False)
-    for ws in list(clients):
-        try: asyncio.get_event_loop().create_task(ws.send_text(data))
-        except Exception: pass
+    """Envoi sur la boucle principale, depuis n'importe quel thread."""
+    try:
+        data = json.dumps(event, ensure_ascii=False)
+        loop = _main_loop
+        if loop is None or loop.is_closed():
+            return
+        for ws in list(clients):
+            asyncio.run_coroutine_threadsafe(ws.send_text(data), loop)
+    except Exception:
+        pass
 
 def ask_user(question):
     """Confirmation d'action sensible : attend la réponse du téléphone/PC (max 120 s)."""
@@ -145,13 +155,16 @@ async def api_chat(body: dict = None):
     out = await asyncio.get_event_loop().run_in_executor(None, run_agent, text)
     return {"text": out}
 
+def _file_bytes(p, media="text/html"):
+    with open(p, "rb") as f: return Response(f.read(), media_type=media)
+
 @app.get("/")
 async def index():
-    return FileResponse(os.path.join(BASE, "mobile", "index.html"))
+    return _file_bytes(os.path.join(BASE, "mobile", "index.html"))
 
 @app.get("/manifest.json")
 async def manifest():
-    return FileResponse(os.path.join(BASE, "mobile", "manifest.json"), media_type="application/json")
+    return _file_bytes(os.path.join(BASE, "mobile", "manifest.json"), "application/json")
 
 @app.get("/favicon.ico")
 async def favicon():
@@ -160,7 +173,9 @@ async def favicon():
 @app.get("/file/{name}")
 async def get_file(name: str):
     p = os.path.join(actions.DATA_DIR, os.path.basename(name))
-    if os.path.exists(p): return FileResponse(p)
+    if os.path.exists(p):
+        from mimetypes import guess_type
+        return _file_bytes(p, guess_type(name)[0] or "application/octet-stream")
     return JSONResponse({"error": "introuvable"}, status_code=404)
 
 @app.get("/api/stats")
