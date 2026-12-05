@@ -364,8 +364,8 @@ let ws=null,voiceOn=true,mode="--",mic=null,listening=false,lastConfirm=null,con
 const BOOT=["Initialisation du noyau J.A.R.V.I.S NEO 2...","Chargement des 36 modules d'action...","Connexion au serveur local...","Calibration des capteurs système...","Plan technique affiché. Interface prête."];
 let bi=0,prog=0;
 function bootType(){if(bi>=BOOT.length)return;$("boottxt").textContent+=BOOT[bi]+"\n";bi++;setTimeout(bootType,480)}
-function bootDone(){$("boot").style.display="none";const m=document.getElementById("mb");if(m)m.classList.add("on")} ;greet()
 let greeted=false;
+function bootDone(){$("boot").style.display="none";const m=document.getElementById("mb");if(m)m.classList.add("on");greet()}
 async function greet(){
   if(greeted)return;greeted=true;
   let nm="";
