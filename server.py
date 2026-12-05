@@ -181,6 +181,13 @@ async def stats():
 async def shortcuts():
     return {"text": actions.recall_shortcuts()}
 
+@app.get("/api/reminders")
+async def reminders():
+    now = actions.datetime.datetime.now().isoformat(timespec="seconds")
+    rem = [r for r in actions._load("reminders.json", []) if (r.get("at") or "") > now]
+    rem.sort(key=lambda r: r.get("at") or "")
+    return {"items": rem}
+
 @app.get("/api/state")
 async def state():
     return {"pc": actions.system_info(), "tasks": actions.list_tasks(),

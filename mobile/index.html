@@ -357,6 +357,15 @@ body.tabopen #tabview{display:block}
 .hint{font-family:Consolas,monospace;font-size:10.5px;color:var(--muted);margin-top:5px;min-height:14px}
 .spanel .chk{display:flex;align-items:center;gap:8px;margin:14px 0 0;cursor:pointer}
 .spanel .chk input{width:auto;accent-color:#4fd8ff}
+#chatbox{position:relative}
+#hello{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;pointer-events:none;transition:opacity 1.2s}
+#hello .helloin{font-size:26px}
+.memoL{margin-top:14px}
+.memoB{margin:0 0 16px}
+.memoB h3{font-family:Consolas,monospace;font-size:10.5px;letter-spacing:.22em;color:var(--cyan);margin:0 0 6px;text-transform:uppercase}
+.memoU{margin:0;padding-left:18px;color:#cde;font-size:12.5px;line-height:1.6}
+.memoU li{margin:2px 0}
+.memoE{color:#8ab;font-size:12px;font-style:italic}
 </style>
 <script>
 const $=id=>document.getElementById(id);
@@ -382,12 +391,12 @@ function showAskName(){
     d.remove();sayHello(v)};
   $("asknameBtn").onclick=go;
   $("asknameIn").addEventListener("keydown",e=>{if(e.key==="Enter")go()});
-  setTimeout(()=>$("asknameIn").focus(),250);
+  setTimeout(()=>{const i=$("asknameIn");if(i)i.focus()},250);
 }
 function sayHello(nm){
   const d=document.createElement("div");d.id="hello";
   const s=document.createElement("div");s.className="helloin";s.textContent="Bonjour "+nm;
-  d.appendChild(s);document.body.appendChild(d);
+  d.appendChild(s);const cb=$("chatbox");(cb||document.body).appendChild(d);
   setTimeout(()=>d.classList.add("bye"),3800);
   setTimeout(()=>d.remove(),5300);
   try{fetch("/api/speak",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:"Bonjour "+nm})})}catch(e){}
@@ -403,7 +412,7 @@ const st=document.createElement("style");
 st.textContent=".ringA{transform-origin:center;animation:spin 12s linear infinite}.ringB{transform-origin:center;animation:spin 18s linear infinite reverse}.ringC{transform-origin:center;animation:spin 30s linear infinite}";
 document.head.appendChild(st);
 /* nav : etat visuel */
-document.querySelectorAll("nav span").forEach(s=>s.onclick=()=>{document.querySelectorAll("nav span").forEach(x=>x.classList.remove("on"));s.classList.add("on");$("input").focus()});
+document.querySelectorAll("nav span").forEach(s=>s.onclick=()=>showTab(s.dataset.v));
 /* ---------- CONNEXION ---------- */
 function setConn(on){connected=on;$("conn").className="dot "+(on?"on":"");$("connlbl").textContent=on?"EN LIGNE":"HORS LIGNE";$("planstate").textContent=on?"NOMINAL":"RECONNEXION"}
 function connect(){
@@ -467,19 +476,30 @@ function showTab(v){curTab=v;
   document.querySelectorAll("#tabbar span").forEach(x=>x.classList.toggle("on",x.dataset.v===v));
   document.body.classList.toggle("tabopen",v!=="systeme");
   if(v!=="systeme")renderTab(v)}
-function renderTab(v){if(tabDone[v])return;tabDone[v]=true;
+function renderTab(v){if(v!=="memo"&&v!=="rappels"&&tabDone[v])return;tabDone[v]=true;
   const c=TABS[v];let h=`<h2>${c.t}</h2>`;
   if(c.items)h+=`<div class="tgrid">`+c.items.map(i=>`<button class="vbtn" data-q="${i[1].replace(/"/g,"&quot;")}">${i[0]}</button>`).join("")+`</div>`;
   if(c.inp){h+=`<div class="trow">`;
     h+=`<input id="tvin" placeholder="${c.inp.ph}" autocomplete="off">`;
     if(c.inp.minutes)h+=`<input id="tvmin" type="number" min="1" max="720" value="10" style="max-width:90px" title="minutes">`;
     h+=`<button class="go" id="tvgo">${c.inp.go}</button></div>`}
+  if(v==="memo")h+=`<div id="memolive" class="memoL">Chargement...</div>`;
+  if(v==="rappels")h+=`<div id="raplive" class="memoL">Chargement...</div>`;
   $("tabview").innerHTML=h;
   const go=$("tvgo");
   if(go)go.onclick=()=>{const t=$("tvin").value.trim();if(!t)return;
     if(c.inp.minutes){const m=Math.max(1,Math.min(720,parseInt($("tvmin").value)||10));quick(`Rappelle-moi de ${t} dans ${m} minutes`)}
     else quick(c.inp.pre+t);
-    $("tvin").value=""}}
+    $("tvin").value=""}
+  if(v==="memo"){const l=$("memolive");if(l)loadMemo(l)}
+  if(v==="rappels"){const l=$("raplive");if(l)loadRapp(l)}}
+function esc(s){return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
+function lines2ul(t){const VIDE=["Aucune tâche en cours.","Mémoire vide.","Aucun raccourci appris pour l'instant."];const L=(t||"").split("\n").map(x=>x.trim()).filter(Boolean).filter(x=>!VIDE.includes(x));return L.length?`<ul class="memoU">${L.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:`<p class="memoE">Rien pour l'instant.</p>`}
+function fmtRapp(at){const d=(at||"");return d.length>=16?d.slice(8,10)+"/"+d.slice(5,7)+" "+d.slice(11,16):d}
+async function loadMemo(el){try{const a=await fetch("/api/state").then(r=>r.json());const b=await fetch("/api/shortcuts").then(r=>r.json());
+  el.innerHTML=`<div class="memoB"><h3>Taches en cours</h3>${lines2ul(a.tasks)}</div><div class="memoB"><h3>Memoire</h3>${lines2ul(a.memory)}</div><div class="memoB"><h3>Raccourcis appris</h3>${lines2ul(b.text)}</div>`}catch(e){el.innerHTML=`<p class="memoE">Serveur injoignable.</p>`}}
+async function loadRapp(el){try{const j=await fetch("/api/reminders").then(r=>r.json());const L=(j.items||[]).sort((x,y)=>(x.at<y.at?-1:1)).map(r=>fmtRapp(r.at)+" : "+r.message);
+  el.innerHTML=`<div class="memoB"><h3>Rappels programmes</h3>${lines2ul(L.join("\n"))}</div>`}catch(e){el.innerHTML=`<p class="memoE">Serveur injoignable.</p>`}}
 $("tabview").addEventListener("click",e=>{const b=e.target.closest("[data-q]");if(b)quick(b.dataset.q)});
 function quick(t){$("input").value=t;send()}
 const CHIPS=["Ouvre Chrome","Capture d'écran","État du PC","Mes tâches","Rappel 10 min","Ouvre YouTube"];
