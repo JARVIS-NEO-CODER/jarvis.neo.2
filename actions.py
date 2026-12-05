@@ -437,3 +437,42 @@ def lumiere(action="on", valeur=None, nom=None):
         except Exception as e:
             out.append(str(l.get("name", "ampoule")) + " : " + str(e)[:80])
     return "; ".join(out) or "Aucune ampoule joignable."
+
+MODULES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "modules")
+
+def _module_exec(nom, **kw):
+    import importlib.util
+    p = os.path.join(MODULES_DIR, nom + ".py")
+    if not os.path.exists(p):
+        return None
+    spec = importlib.util.spec_from_file_location("mod_" + nom, p)
+    m = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(m)
+        return str(m.run(**kw))
+    except Exception as e:
+        return "Module " + nom + " en erreur : " + str(e)[:200]
+
+def module(action="list", nom=None, code=None, **kw):
+    """Gere les modules personnalises de Jarvis (dossier modules/) : list, create (nom + code python avec def run), run (nom), delete (nom)."""
+    os.makedirs(MODULES_DIR, exist_ok=True)
+    if action == "list":
+        fs = sorted(f[:-3] for f in os.listdir(MODULES_DIR) if f.endswith(".py") and not f.startswith("_"))
+        return "Modules installes : " + (", ".join(fs) if fs else "aucun") + ". Pour en creer un : Jarvis, cree un module."
+    if action == "delete" and nom:
+        p = os.path.join(MODULES_DIR, nom.replace(" ", "_") + ".py")
+        if os.path.exists(p):
+            os.remove(p); return "Module " + nom + " supprime."
+        return "Module " + nom + " introuvable."
+    if action == "run" and nom:
+        r = _module_exec(nom.replace(" ", "_"), **kw)
+        return r if r is not None else "Module " + nom + " introuvable."
+    if action == "create" and nom and code:
+        nom = nom.replace(" ", "_").lower()
+        if not nom.isalnum():
+            return "Nom de module invalide (lettres et chiffres)."
+        p = os.path.join(MODULES_DIR, nom + ".py")
+        open(p, "w", encoding="utf-8").write(code)
+        r = _module_exec(nom)
+        return "Module " + nom + " cree. Test au lancement : " + (r or "pas de sortie")
+    return "Dis par exemple : Jarvis, liste mes modules, ou Jarvis, cree un module dispatcher."

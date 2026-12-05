@@ -14,3 +14,4 @@ numpy
 edge-tts
 pygame
 tinytuya
+pywinctl

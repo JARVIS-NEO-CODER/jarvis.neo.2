@@ -114,3 +114,16 @@ La meme ampoule peut tourner avec les deux. Si une enceinte Nest / Google Home e
 2. Se connecter avec le compte Smart Life : l ampoule apparait dans Google Home.
 3. Du coup "OK Google, allume la lumiere" fonctionne aussi, pendant que Jarvis la pilote en local.
 Pas de compte ni de projet Google Cloud a creer pour Jarvis : il garde son controle direct en LAN.
+
+## Modules personnalises (Jarvis qui apprend tout seul)
+
+Jarvis peut CREER lui-meme de nouvelles competences. Dis par exemple : "Jarvis, cree un module dispatcher".
+Il ecrit le code dans modules/<nom>.py (une fonction def run(**kw) qui renvoie un texte), le teste, et c'est installe.
+
+Modules livres :
+- ecrans : "Jarvis, retiens ma disposition" une fois (fenetres placees comme tu aimes, ex Discord sur le petit ecran, ETS2 sur le grand), puis "Jarvis, remets ma disposition" a chaque session.
+- dispatcher (brouillon) : lit la telemetrie ETS2 (port 25555) et calcule la paye au km du job en cours.
+
+Gestion : "Jarvis, liste mes modules", "Jarvis, supprime le module X".
+Les modules tournent en local sur ton PC : le code reste dans modules/, tu peux l'ouvrir et le corriger.
+Prochaine etape : Jarvis teste lui-meme un module en lancant le jeu et en verifiant le resultat avec sa vision.
