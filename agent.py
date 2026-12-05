@@ -23,6 +23,8 @@ RÈGLES :
 - Tu peux consulter recall() pour te souvenir de ce que Carl t'a appris, et remember() pour mémoriser.
 - AUTOMATISATIONS : quand Carl décrit une habitude ('quand je lance ETS2...', 'chaque soir à 21h...'), crée une ROUTINE avec l'outil routines (action create) plutôt que d'exécuter une fois. Les routines tournent seules, sont journalisées, et l'arrêt d'urgence (routines stop) coupe tout.
 - VÉRITÉ : tu ne donnes que ce que tu reçois réellement. Pas de télémétrie ETS2 = 'pas de données'. OBS fermé = 'OBS ne répond pas'. Jamais d'invention.
+- MODES : si Carl dit 'mode travail', 'mode jeu', 'mode appel' ou 'mode normal', appelle l'outil mode (nom). Le mode travail lance un cycle 25/5 annoncé à voix haute ; le mode JEU s'active aussi tout seul quand ETS2 démarre.
+- VEILLE : JARVIS observe ce que fait Carl et propose des suggestions (visibles dans l'onglet SYSTÈME). Si Carl dit 'vas-y', 'fais-le', 'ok' juste après une suggestion, appelle l'outil conseil (action 'apply') : ça exécute la suggestion en attente. Action 'list' les liste.
 - Le journal (outil journal) raconte ce que tu as fait : cite-le quand Carl veut vérifier.
 """
 
@@ -66,7 +68,9 @@ TOOLS = [
     {"name": "module", "desc": "Gere les modules personnalises de Jarvis (list, create, run, delete). Quand Carl demande une nouvelle competence speciale (dispatcher, disposition d'ecrans...), ecris le code du module avec def run(**kw) retournant un texte, puis cree-le avec action create. Il sera reutilisable.", "params": {"action": "str", "nom": "str optionnel", "code": "str optionnel"}},
     {"name": "lumiere", "desc": "Pilote l ampoule Wi-Fi de la maison : on, off, brightness (1-100), couleur (rouge, bleu, vert, violet, orange, blanc). Exemple : allume la lumiere, lumiere rouge a 50 pour cent.", "params": {"action": "str", "valeur": "str optionnel", "nom": "str optionnel"}},
     {"name": "routines", "desc": "Gerer les AUTOMATISATIONS (routines) : 'quand je lance ETS2, ferme les apps inutiles et ouvre mes outils'. action: list | create | delete | toggle | run | stop | resume. Pour create : nom + trigger ({'type':'process_start','exe':'eurotrucks2.exe'} ou {'type':'heure','time':'21:00'} ou {'type':'intervalle','minutes':30}) + actions_list (open_app, close_app, set_volume, notify, key_press, open_url, hotkey, lumiere, run_command_safe, speak_line). DANGER : aucune suppression ni extinction dans une routine (refuse automatiquement).", "params": {"action": "str", "nom": "str optionnel", "trigger": "str optionnel (JSON)", "actions_list": "str optionnel (JSON liste)", "id": "str optionnel", "enabled": "boolean optionnel"}},
-    {"name": "ets2", "desc": "Telemetrie REELLE d'Euro Truck Simulator 2 / American Truck Simulator si le plugin de telemetrie tourne : vitesse, regime, rapport, carburant. Renvoie 'Pas de telemetrie' si le jeu n'est pas lance : n'invente JAMAIS de donnees.", "params": {}},
+{"name": "mode", "desc": "Change de mode contextuel : normal, travail (concentration 25/5, distractions fermées), jeu (Discord + volume 60), appel (Discord + volume 80).", "params": {"nom": "str"}},
+    {"name": "conseil", "desc": "Suggestions de la veille de JARVIS : action 'list' les liste, 'apply' exécute la plus récente quand Carl accepte ('vas-y'), 'refuse' la rejette.", "params": {"action": "str", "id": "str optionnel"}},
+        {"name": "ets2", "desc": "Telemetrie REELLE d'Euro Truck Simulator 2 / American Truck Simulator si le plugin de telemetrie tourne : vitesse, regime, rapport, carburant. Renvoie 'Pas de telemetrie' si le jeu n'est pas lance : n'invente JAMAIS de donnees.", "params": {}},
     {"name": "obs", "desc": "Controle REEL d'OBS Studio via obs-websocket (port 4455) : commande statut | scenes | scene (scene=nom) | record_start | record_stop | record_toggle | mute/unmute (source=nom de la source). Si OBS est ferme, Jarvis le dit.", "params": {"commande": "str", "scene": "str optionnel", "source": "str optionnel"}},
     {"name": "fenetre", "desc": "Controle fin des fenetres Windows : action lister | focus | minimiser | maximiser | fermer | redimensionner (nom = partie du titre, largeur/hauteur en px).", "params": {"action": "str", "nom": "str optionnel", "largeur": "int optionnel", "hauteur": "int optionnel"}},
     {"name": "journal", "desc": "Lit le journal des actions recentes : tout ce que Jarvis a fait, quand, et si ca a marche. A consulter quand Carl demande 'qu'as-tu fait ?'.", "params": {"limit": "int optionnel"}},
@@ -182,6 +186,9 @@ class Agent:
         if not fn: return f"Outil inconnu : {name}"
         try:
             out = fn(**args)
+            try:
+                import conseil; conseil.on_action(name, dict(args), out)
+            except Exception: pass
         except Exception as e:
             try: import journal; journal.log(name, "ERREUR " + str(e)[:150], ok=False)
             except Exception: pass

@@ -11,6 +11,8 @@ import journal as journal_mod
 import routines as routines_mod
 import ets2 as ets2_mod
 import obs as obs_mod
+import modes as modes_mod
+import conseil as conseil_mod
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 
@@ -20,6 +22,14 @@ async def lifespan(app):
     if os.environ.get("JARVIS_NO_BROWSER") != "1":
         threading.Timer(1.5, lambda: _open_ui()).start()
     routines_mod.start_poller(5)
+    try:
+        modes_mod.start_auto()
+    except Exception:
+        pass
+    try:
+        conseil_mod.start_watch()
+    except Exception:
+        pass
     yield
 
 def _open_ui():
@@ -288,6 +298,11 @@ async def api_routines_op(rid: str, op: str):
 
 @app.post("/api/autostop")
 async def api_autostop():
+    try:
+        modes_mod._pomo_stop.set()
+        st = modes_mod._load(); st["mode"] = "normal"; modes_mod._save(st)
+    except Exception:
+        pass
     return routines_mod.emergency_stop()
 
 @app.post("/api/autoresume")
@@ -305,6 +320,27 @@ async def api_ets2():
 @app.get("/api/obs")
 async def api_obs():
     return obs_mod.statut()
+
+@app.get("/api/modes")
+async def api_mode():
+    return modes_mod.status()
+
+@app.post("/api/modes/{nom}")
+async def api_mode_set(nom: str):
+    return {"ok": True, "message": modes_mod.set(nom)}
+
+@app.get("/api/conseils")
+async def api_conseils():
+    d = conseil_mod._load()
+    return {"pend": d["pend"], "hist": d.get("hist", [])[-10:]}
+
+@app.post("/api/conseils/{cid}/{op}")
+async def api_conseil(cid: str, op: str):
+    if op == "apply":
+        out = conseil_mod.apply(cid)
+    else:
+        out = conseil_mod.dismiss(cid)
+    return {"ok": True, "resultat": out, "pend": conseil_mod.list_pend()}
 
 async def startup():
     def loop():

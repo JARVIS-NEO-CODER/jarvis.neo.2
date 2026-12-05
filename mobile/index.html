@@ -218,6 +218,13 @@ body.tabopen #tabview{display:block}
       <button class="vbtn" onclick="quick('Rappel dans 10 minutes')">RAPPEL 10 MIN</button>
       <button class="vbtn" onclick="quick('Ouvre YouTube')">OUVRIR YOUTUBE</button>
     </div>
+    <div class="box"><h4><span>Mode</span><span id="v-modecur">--</span></h4>
+      <div id="moderow" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">Chargement...</div>
+      <p class="memoE" id="modedesc" style="margin:6px 0 0"></p>
+    </div>
+    <div class="box"><h4><span>Conseils de Jarvis</span></h4>
+      <div id="conseilsbox" class="memoL">Chargement...</div>
+    </div>
     <div class="box" style="padding:6px">
       <div id="logocore">
         <svg viewBox="0 0 160 160">
@@ -374,7 +381,7 @@ const BOOT=["Initialisation du noyau J.A.R.V.I.S NEO 2...","Chargement des 36 mo
 let bi=0,prog=0;
 function bootType(){if(bi>=BOOT.length)return;$("boottxt").textContent+=BOOT[bi]+"\n";bi++;setTimeout(bootType,480)}
 let greeted=false;
-function bootDone(){$("boot").style.display="none";const m=document.getElementById("mb");if(m)m.classList.add("on");greet()}
+function bootDone(){$("boot").style.display="none";const m=document.getElementById("mb");if(m)m.classList.add("on");greet();loadModes();loadConseils()}
 async function greet(){
   if(greeted)return;greeted=true;
   let nm="";
@@ -428,6 +435,7 @@ async function handle(m){
   else if(m.type==="confirm"){showConfirm(m.question)}
   else if(m.type==="answer"){$("typing").style.display="none";addMsg("jarvis",m.text,m.image);if(!m.served)speak(m.text);$("coreS").textContent="NOYAU";$("lat").textContent=""}
   else if(m.type==="idea"){addMsg("sys","IDEA : "+m.text);speak("Suggestion : "+m.text)}
+  else if(m.type==="conseil"){loadConseils();speak("Nouvelle suggestion dans le panneau de gauche")}
 }
 function showConfirm(q){if(lastConfirm)return;lastConfirm=q;
   const d=document.createElement("div");d.className="msg jarvis";
@@ -527,10 +535,25 @@ async function loadJournal(){try{const j=await fetch("/api/journal?limit=15").th
   el.innerHTML=`<ul class="memoU">`+E.map(e=>`<li style="opacity:.85">${esc(e.ts)} · ${esc(e.source)} · ${esc(e.action)} ${e.ok?"":" · ÉCHEC"}</li>`).join("")+`</ul>`
  }catch(e){}}
 async function roOp(op,id){try{await fetch("/api/routines/"+id+"/"+op,{method:"POST"});loadRoutines();loadJournal()}catch(e){}}
+async function loadModes(){try{const d=await fetch("/api/modes").then(r=>r.json());const el=$("moderow");if(!el)return;
+ const M=[["normal","NORMAL"],["travail","TRAVAIL"],["jeu","JEU"],["appel","APPEL"]];
+ el.innerHTML=M.map(m=>`<button class="vbtn" data-mo="${m[0]}" style="border-color:${d.mode===m[0]?'var(--on)':'transparent'};color:${d.mode===m[0]?'var(--on)':'inherit'}">${m[1]}</button>`).join("")+``
+ const cur=$("v-modecur");if(cur)cur.textContent=(d.mode||"?").toUpperCase();
+ const de=$("modedesc");if(de)de.textContent=(d.desc||"")+(d.auto_mode?" · bascule auto quand ETS2 se lance":"")
+}catch(e){}}
+async function loadConseils(){try{const j=await fetch("/api/conseils").then(r=>r.json());const el=$("conseilsbox");if(!el)return;
+ const P=j.pend||[];if(!P.length){el.innerHTML=`<p class="memoE">Rien à proposer pour l'instant : JARVIS regarde ce que tu fais et te propose au bon moment.</p>`;return}
+ el.innerHTML=P.map(c=>`<div class="memoB" style="margin-bottom:8px"><b>${esc(c.titre)}</b> · ${esc(c.ts||"")}<br>${esc(c.texte)}<br>
+  <button class="chip" data-cs="apply" data-id="${c.id}">Fais-le</button>
+  <button class="chip" data-cs="dismiss" data-id="${c.id}">Laisse</button></div>`).join("")
+}catch(e){}}
 $("tabview").addEventListener("click",e=>{const b=e.target.closest("[data-q]");if(b)quick(b.dataset.q);
   const r=e.target.closest("[data-ro]");if(!r)return;
   if(r.dataset.ro==="delete"){if(confirm("Supprimer cette routine ?"))roOp("delete",r.dataset.id)}else roOp(r.dataset.ro,r.dataset.id)});
-document.addEventListener("click",e=>{if(e.target.id==="autostopbtn"){if(confirm("Arrêter TOUTES les automatisations ?"))fetch("/api/autostop",{method:"POST"}).then(loadAutoSafe)}
+document.addEventListener("click",e=>{
+  const mo=e.target.closest("[data-mo]");if(mo){fetch("/api/modes/"+mo.dataset.mo,{method:"POST"}).then(loadModes);return}
+  const cs=e.target.closest("[data-cs]");if(cs){fetch("/api/conseils/"+cs.dataset.id+"/"+cs.dataset.cs,{method:"POST"}).then(loadConseils);return}
+  if(e.target.id==="autostopbtn"){if(confirm("Arrêter TOUTES les automatisations ?"))fetch("/api/autostop",{method:"POST"}).then(loadAutoSafe)}
   if(e.target.id==="autoresumebtn")fetch("/api/autoresume",{method:"POST"}).then(loadAutoSafe)});
 function quick(t){$("input").value=t;send()}
 function loadAutoSafe(){if(curTab==="auto")renderAuto()}

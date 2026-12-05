@@ -587,3 +587,30 @@ def journal(**kw):
     ents = _j.read(int(kw.get("limit", 20) or 20))
     if not ents: return "journal vide"
     return "\n".join(f"{e['ts']} {e['source']}: {e['action']} {'OK' if e['ok'] else 'ECHEC'} {e['detail'][:120]}" for e in ents)
+
+
+def mode(nom="normal"):
+    """Change de mode contextuel : normal, travail, jeu, appel."""
+    try:
+        import modes
+        return modes.set(nom)
+    except Exception as e:
+        return f"Mode impossible : {e}"
+
+def conseil(action="list", id=None):
+    """Suggestions de la veille : list / apply (exécute) / refuse."""
+    try:
+        import conseil as c
+        if action == "list":
+            P = c.list_pend()
+            if not P:
+                return "Aucune suggestion en attente."
+            return "\n".join(f"{x['id']} · {x['titre']} · {x['texte']}" for x in P)
+        if not id:
+            P = c.list_pend()
+            if not P:
+                return "Aucune suggestion en attente."
+            id = P[0]["id"]
+        return c.apply(id) if action == "apply" else c.dismiss(id)
+    except Exception as e:
+        return f"Conseil impossible : {e}"
